@@ -18,11 +18,11 @@ public class ImportTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
     private async Task<string> CreateAccount()
     {
-        var email = $"{Guid.NewGuid():N}@example.com";
+        var username = $"{Guid.NewGuid():N}"[..20];
         await using var scope = factory.Services.CreateAsyncScope();
         var accounts = scope.ServiceProvider.GetRequiredService<AccountService>();
-        Assert.True((await accounts.CreateAsync(email, "correct horse battery")).Succeeded);
-        return email;
+        Assert.True((await accounts.CreateAsync(username, "correct horse battery")).Succeeded);
+        return username;
     }
 
     private async Task<(int Code, string Output)> Import(string csv, params string[] args)
@@ -37,11 +37,11 @@ public class ImportTests(ApiFactory factory) : IClassFixture<ApiFactory>
         return (code, output.ToString());
     }
 
-    private async Task<List<Ornament>> Saved(string email)
+    private async Task<List<Ornament>> Saved(string username)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var id = await db.Users.Where(u => u.Email == email).Select(u => u.CollectionId).SingleAsync();
+        var id = await db.Users.Where(u => u.UserName == username).Select(u => u.CollectionId).SingleAsync();
         return await db
             .Ornaments.Include(o => o.Series)
             .Where(o => o.CollectionId == id)
@@ -52,11 +52,11 @@ public class ImportTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Saves_every_field_and_reuses_series()
     {
-        var email = await CreateAccount();
-        var (code, output) = await Import(List, email, "--save");
+        var username = await CreateAccount();
+        var (code, output) = await Import(List, username, "--save");
         Assert.True(code == 0, output);
 
-        var saved = await Saved(email);
+        var saved = await Saved(username);
         Assert.Equal(["Frosty Friends 2026", "Frosty, again", "Mom’s café"], saved.Select(o => o.Name));
         Assert.Equal((2026, 47, "5QXR8002"), (saved[0].Year, saved[0].NumberInSeries, saved[0].ItemNumber));
         Assert.Equal("Frosty Friends", saved[0].Series!.Name);
@@ -70,23 +70,23 @@ public class ImportTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task Only_checks_unless_told_to_save()
     {
-        var email = await CreateAccount();
-        var (code, output) = await Import(List, email);
+        var username = await CreateAccount();
+        var (code, output) = await Import(List, username);
         Assert.Equal(0, code);
         Assert.Contains("Frosty Friends: 2", output);
         Assert.Contains("only a check", output);
-        Assert.Empty(await Saved(email));
+        Assert.Empty(await Saved(username));
     }
 
     [Fact]
     public async Task Cannot_be_loaded_twice()
     {
-        var email = await CreateAccount();
-        await Import(List, email, "--save");
-        var (code, output) = await Import(List, email, "--save");
+        var username = await CreateAccount();
+        await Import(List, username, "--save");
+        var (code, output) = await Import(List, username, "--save");
         Assert.Equal(1, code);
         Assert.Contains("already has 3 ornaments", output);
-        Assert.Equal(3, (await Saved(email)).Count);
+        Assert.Equal(3, (await Saved(username)).Count);
     }
 
     [Theory]
@@ -99,17 +99,17 @@ public class ImportTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("", "The first line must name the columns.")]
     public async Task One_problem_saves_nothing(string csv, string problem)
     {
-        var email = await CreateAccount();
-        var (code, output) = await Import(csv, email, "--save");
+        var username = await CreateAccount();
+        var (code, output) = await Import(csv, username, "--save");
         Assert.Equal(1, code);
         Assert.Contains(problem, output);
-        Assert.Empty(await Saved(email));
+        Assert.Empty(await Saved(username));
     }
 
     [Fact]
     public async Task Needs_an_existing_account()
     {
-        var (code, output) = await Import(List, "nobody@example.com", "--save");
+        var (code, output) = await Import(List, "nobody", "--save");
         Assert.Equal(1, code);
         Assert.Contains("No account uses", output);
     }

@@ -39,16 +39,16 @@ public static class ImportCommand
     {
         if (args is not ([Name, _] or [Name, _, Save]))
         {
-            await output.WriteLineAsync($"Usage: {Name} <email> [{Save}] < list.csv");
+            await output.WriteLineAsync($"Usage: {Name} <username> [{Save}] < list.csv");
             return 1;
         }
 
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var normalizedEmail = args[1].ToUpperInvariant();
+        var normalizedName = args[1].ToUpperInvariant();
         var collectionId = await db
-            .Users.Where(user => user.NormalizedEmail == normalizedEmail)
+            .Users.Where(user => user.NormalizedUserName == normalizedName)
             .Select(user => (Guid?)user.CollectionId)
             .SingleOrDefaultAsync();
         if (collectionId is null)

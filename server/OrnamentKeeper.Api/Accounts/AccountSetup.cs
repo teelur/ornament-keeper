@@ -18,8 +18,7 @@ public static class AccountSetup
         services
             .AddIdentityCore<AppUser>(options =>
             {
-                options.User.RequireUniqueEmail = true;
-                // The user name is the email address, so leave checking it to the email rules.
+                // AccountService checks new usernames. An email address is optional.
                 options.User.AllowedUserNameCharacters = "";
 
                 // Length matters more than symbols, and a few plain words are easier to remember.

@@ -6,15 +6,15 @@ namespace OrnamentKeeper.Api.Accounts;
 
 public static class AuthEndpoints
 {
-    private record SignInRequest(string? Email, string? Password);
+    private record SignInRequest(string? Username, string? Password);
 
     private record LinkRequest(string? Token);
 
     private record SetPasswordRequest(string? Token, string? Password);
 
-    private record LinkResponse(string Email);
+    private record LinkResponse(string Username);
 
-    private record CurrentUser(string Email, bool IsAdmin);
+    private record CurrentUser(string Username, bool IsAdmin);
 
     public static void MapAuthEndpoints(this IEndpointRouteBuilder api)
     {
@@ -38,7 +38,7 @@ public static class AuthEndpoints
             "/me",
             async (ClaimsPrincipal principal, UserManager<AppUser> userManager) =>
                 await userManager.GetUserAsync(principal) is { } user
-                    ? Results.Ok(new CurrentUser(user.Email!, user.IsAdmin))
+                    ? Results.Ok(new CurrentUser(user.UserName!, user.IsAdmin))
                     : Results.Unauthorized()
         );
     }
@@ -49,19 +49,19 @@ public static class AuthEndpoints
         IPasswordHasher<AppUser> passwordHasher
     )
     {
-        // Every failure looks the same, so the answer never reveals which emails have accounts.
+        // Every failure looks the same, so the answer never reveals which usernames exist.
         var failure = Results.Problem(
-            "The email or password is wrong, or there were too many tries. "
+            "The username or password is wrong, or there were too many tries. "
                 + "After too many tries, wait 15 minutes.",
             statusCode: StatusCodes.Status401Unauthorized
         );
 
-        if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrEmpty(request.Password))
+        if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrEmpty(request.Password))
         {
             return failure;
         }
 
-        var user = await signInManager.UserManager.FindByEmailAsync(request.Email.Trim());
+        var user = await signInManager.UserManager.FindByNameAsync(request.Username.Trim());
         if (user?.PasswordHash is null)
         {
             // Take about as long as checking a real password would.
@@ -81,7 +81,7 @@ public static class AuthEndpoints
     /// <summary>Says whose link it is, without using it up.</summary>
     private static async Task<IResult> CheckLinkAsync(LinkRequest request, PasswordLinks links) =>
         await links.FindUserAsync(request.Token) is { } user
-            ? Results.Ok(new LinkResponse(user.Email!))
+            ? Results.Ok(new LinkResponse(user.UserName!))
             : DeadLink();
 
     /// <summary>Sets a password through a link, and signs in.</summary>

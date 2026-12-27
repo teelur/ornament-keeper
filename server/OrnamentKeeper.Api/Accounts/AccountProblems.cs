@@ -10,16 +10,11 @@ public static class AccountProblems
         var error = result.Errors.First();
         return error.Code switch
         {
-            nameof(IdentityErrorDescriber.DuplicateEmail)
-            or nameof(IdentityErrorDescriber.DuplicateUserName) => ForField(
-                "email",
-                "This email already has an account."
+            nameof(IdentityErrorDescriber.DuplicateUserName) => ForField(
+                "username",
+                "This username is taken."
             ),
-            nameof(IdentityErrorDescriber.InvalidEmail)
-            or nameof(IdentityErrorDescriber.InvalidUserName) => ForField(
-                "email",
-                "Enter a valid email address."
-            ),
+            nameof(IdentityErrorDescriber.InvalidUserName) => ForField("username", error.Description),
             nameof(IdentityErrorDescriber.PasswordTooShort) => ForField(
                 "password",
                 "Use at least 12 characters."

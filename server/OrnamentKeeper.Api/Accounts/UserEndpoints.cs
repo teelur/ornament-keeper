@@ -11,13 +11,11 @@ namespace OrnamentKeeper.Api.Accounts;
 /// </summary>
 public static class UserEndpoints
 {
-    private const int EmailMaxLength = 256;
-
-    private record NewUser(string? Email);
+    private record NewUser(string? Username);
 
     private record NewLink(string Token);
 
-    private record UserResponse(Guid Id, string Email, bool IsAdmin, bool HasPassword, int OrnamentCount);
+    private record UserResponse(Guid Id, string Username, bool IsAdmin, bool HasPassword, int OrnamentCount);
 
     public static void MapUserEndpoints(this IEndpointRouteBuilder api)
     {
@@ -46,10 +44,10 @@ public static class UserEndpoints
 
     private static Task<List<UserResponse>> ListAsync(AppDbContext db) =>
         db
-            .Users.OrderBy(user => user.NormalizedEmail)
+            .Users.OrderBy(user => user.NormalizedUserName)
             .Select(user => new UserResponse(
                 user.Id,
-                user.Email!,
+                user.UserName!,
                 user.IsAdmin,
                 user.PasswordHash != null,
                 db.Ornaments.Count(ornament => ornament.CollectionId == user.CollectionId)
@@ -63,17 +61,13 @@ public static class UserEndpoints
         PasswordLinks links
     )
     {
-        var email = OrnamentInput.Clean(input.Email) ?? "";
-        if (email.Length > EmailMaxLength)
-        {
-            return AccountProblems.ForField("email", $"Use {EmailMaxLength} characters or fewer.");
-        }
-        var result = await accounts.CreateAsync(email, password: null);
+        var username = OrnamentInput.Clean(input.Username) ?? "";
+        var result = await accounts.CreateAsync(username, password: null);
         if (!result.Succeeded)
         {
             return result.ToProblem();
         }
-        var user = await userManager.FindByEmailAsync(email);
+        var user = await userManager.FindByNameAsync(username);
         return await CreateLinkAsync(user!.Id, links);
     }
 

@@ -42,7 +42,7 @@ function Screens({ router }: { router: Router }) {
   return (
     <>
       {/* The key starts over when a different person signs in. */}
-      <RouterProvider key={user.email} router={router} />
+      <RouterProvider key={user.username} router={router} />
       <Modal opened={user.expired} onClose={() => {}} title="Sign in again" fullScreen
         withCloseButton={false} closeOnEscape={false}>
         <Text mb="md">You were signed out. Anything you were typing is still here.</Text>

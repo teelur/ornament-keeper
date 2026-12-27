@@ -21,7 +21,7 @@ export function SetPasswordPage({ token, onDone }: { token: string; onDone: () =
       </Title>
       {link.data ? (
         <Card padding="lg" shadow="sm">
-          <PasswordForm token={token} email={link.data.email} onDone={onDone} />
+          <PasswordForm token={token} username={link.data.username} onDone={onDone} />
         </Card>
       ) : link.error ? (
         <>
@@ -37,7 +37,7 @@ export function SetPasswordPage({ token, onDone }: { token: string; onDone: () =
   );
 }
 
-function PasswordForm({ token, email, onDone }: { token: string; email: string; onDone: () => void }) {
+function PasswordForm({ token, username, onDone }: { token: string; username: string; onDone: () => void }) {
   const client = useQueryClient();
   const [password, setPassword] = useState("");
   const save = useMutation({
@@ -59,8 +59,8 @@ function PasswordForm({ token, email, onDone }: { token: string; email: string; 
     >
       <Stack>
         {save.isError && !fieldError && <ErrorMessage error={save.error} />}
-        {/* A field, so password managers save the password under the right email. */}
-        <TextInput label="Email" type="email" name="email" autoComplete="username" readOnly value={email} />
+        {/* A field, so password managers save the password under the right username. */}
+        <TextInput label="Username" name="username" autoComplete="username" readOnly value={username} />
         <PasswordInput label="New password" name="password" autoComplete="new-password" autoFocus
           description="At least 12 characters. A few unrelated words work well."
           visibilityToggleButtonProps={{ "aria-label": "Show password" }}
@@ -69,7 +69,7 @@ function PasswordForm({ token, email, onDone }: { token: string; email: string; 
           Save and sign in
         </Button>
         <Text c="dimmed" size="sm">
-          Next time, sign in with this email and password.
+          Next time, sign in with this username and password.
         </Text>
       </Stack>
     </form>

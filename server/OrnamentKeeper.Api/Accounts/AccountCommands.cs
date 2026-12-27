@@ -19,9 +19,9 @@ public static class AccountCommands
         TextWriter output
     )
     {
-        if (args is not [var command, var email])
+        if (args is not [var command, var username])
         {
-            await output.WriteLineAsync($"Usage: {args[0]} <email>");
+            await output.WriteLineAsync($"Usage: {args[0]} <username>");
             return 1;
         }
 
@@ -36,8 +36,8 @@ public static class AccountCommands
         var accounts = scope.ServiceProvider.GetRequiredService<AccountService>();
         IdentityResult result =
             command == Reset
-                ? await accounts.ResetPasswordAsync(email, password)
-                : await accounts.CreateAsync(email, password, isAdmin: command == CreateAdmin);
+                ? await accounts.ResetPasswordAsync(username, password)
+                : await accounts.CreateAsync(username, password, isAdmin: command == CreateAdmin);
 
         if (!result.Succeeded)
         {
@@ -51,9 +51,9 @@ public static class AccountCommands
         await output.WriteLineAsync(
             command switch
             {
-                Create => $"Created an account for {email}.",
-                CreateAdmin => $"Created an admin account for {email}.",
-                _ => $"Reset the password for {email}.",
+                Create => $"Created an account for {username}.",
+                CreateAdmin => $"Created an admin account for {username}.",
+                _ => $"Reset the password for {username}.",
             }
         );
         return 0;

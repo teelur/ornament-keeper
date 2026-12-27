@@ -2,7 +2,7 @@ import { infiniteQueryOptions, MutationCache, QueryCache, QueryClient, queryOpti
 import { api, ApiError, hasStatus } from "./api";
 
 export interface User {
-  email: string;
+  username: string;
   isAdmin: boolean;
   /** The session ended while the app was open. The current screen stays, so nothing typed is lost. */
   expired: boolean;
@@ -68,7 +68,7 @@ export function createQueryClient() {
 export async function startSession(client: QueryClient) {
   const previousUser = client.getQueryData(userQuery.queryKey);
   const user = await api.getUser();
-  if (user.email !== previousUser?.email) forgetCollection(client);
+  if (user.username !== previousUser?.username) forgetCollection(client);
   client.setQueryData(userQuery.queryKey, { ...user, expired: false });
   await client.invalidateQueries({ predicate: (query) => query.queryKey[0] !== userQuery.queryKey[0] });
 }

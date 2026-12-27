@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using OrnamentKeeper.Api.Data;
@@ -5,23 +6,41 @@ using OrnamentKeeper.Api.Photos;
 
 namespace OrnamentKeeper.Api.Accounts;
 
-public class AccountService(
+public partial class AccountService(
     UserManager<AppUser> userManager,
     AppDbContext db,
     IPhotoStorage photos,
     ILogger<AccountService> logger
 )
 {
+    private static readonly IdentityError InvalidUsername = new()
+    {
+        Code = nameof(IdentityErrorDescriber.InvalidUserName),
+        Description =
+            "Use 3 to 30 letters, numbers, dots, dashes or underscores. Start with a letter or number.",
+    };
+
+    /// <summary>
+    /// Never allows an @, so a username cannot be mistaken for an email address if people can sign in
+    /// with either one day.
+    /// </summary>
+    [GeneratedRegex(@"\A[A-Za-z0-9][A-Za-z0-9._-]{2,29}\z")]
+    private static partial Regex UsernameRule();
+
     /// <summary>
     /// Creates an account with its own empty collection. Without a password, nobody can sign in to it
     /// until they choose one through a link.
     /// </summary>
-    public Task<IdentityResult> CreateAsync(string email, string? password, bool isAdmin = false)
+    public Task<IdentityResult> CreateAsync(string username, string? password, bool isAdmin = false)
     {
+        if (!UsernameRule().IsMatch(username))
+        {
+            return Task.FromResult(IdentityResult.Failed(InvalidUsername));
+        }
+
         var user = new AppUser
         {
-            UserName = email,
-            Email = email,
+            UserName = username,
             IsAdmin = isAdmin,
             Collection = new Collection(),
         };
@@ -34,11 +53,11 @@ public class AccountService(
     /// Sets a new password, unlocks the account, and ends its existing sessions. Also cancels its
     /// one-time link.
     /// </summary>
-    public async Task<IdentityResult> ResetPasswordAsync(string email, string password) =>
-        await userManager.FindByEmailAsync(email) is { } user
+    public async Task<IdentityResult> ResetPasswordAsync(string username, string password) =>
+        await userManager.FindByNameAsync(username) is { } user
             ? await ResetPasswordAsync(user, password)
             : IdentityResult.Failed(
-                new IdentityError { Description = $"No account uses '{email}'." }
+                new IdentityError { Description = $"No account uses '{username}'." }
             );
 
     public async Task<IdentityResult> ResetPasswordAsync(AppUser user, string password)

@@ -10,7 +10,7 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
     linkToken: null as string | null,
     /** Having any makes the signed-in person an admin. */
     accounts: (options.accounts ?? []).map((account, i): Account => ({
-      id: `account-${i}`, email: "mom@example.com", isAdmin: false, hasPassword: true, ornamentCount: 0, ...account,
+      id: `account-${i}`, username: "mom", isAdmin: false, hasPassword: true, ornamentCount: 0, ...account,
     })),
     /** Uploads fail with this message. */
     photoProblem: null as string | null,
@@ -41,14 +41,14 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
 
     if (path === "/auth/sign-in") {
       if (body.password !== "right password") {
-        return Response.json({ detail: "The email or password is wrong." }, { status: 401 });
+        return Response.json({ detail: "The username or password is wrong." }, { status: 401 });
       }
       state.signedIn = true;
       return empty(204);
     }
     if (path === "/auth/password-link" || path === "/auth/set-password") {
       if (body.token !== state.linkToken) return Response.json({ detail: "This link has expired." }, { status: 410 });
-      if (path === "/auth/password-link") return Response.json({ email: "mom@example.com" });
+      if (path === "/auth/password-link") return Response.json({ username: "mom" });
       if (body.password.length < 12) {
         return Response.json({ errors: { password: ["Use at least 12 characters."] } }, { status: 400 });
       }
@@ -58,7 +58,7 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
     }
     if (!state.signedIn) return empty(401);
     if (path === "/auth/me") {
-      return Response.json({ email: "mom@example.com", isAdmin: state.accounts.length > 0 });
+      return Response.json({ username: "mom", isAdmin: state.accounts.length > 0 });
     };
 
     if (method !== "GET") {
@@ -76,7 +76,7 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
 
     if (path === "/users") {
       if (method === "GET") return Response.json(state.accounts);
-      state.accounts.push({ id: `account-${state.accounts.length}`, email: body.email, isAdmin: false, hasPassword: false, ornamentCount: 0 });
+      state.accounts.push({ id: `account-${state.accounts.length}`, username: body.username, isAdmin: false, hasPassword: false, ornamentCount: 0 });
       return Response.json({ token: "new-user-token" });
     }
     if (path.startsWith("/users/")) {

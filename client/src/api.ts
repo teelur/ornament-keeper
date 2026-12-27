@@ -24,7 +24,7 @@ export interface OrnamentInput extends Omit<Ornament, "id" | "series" | "photoId
 /** Someone who can sign in, as admins see them. */
 export interface Account {
   id: string;
-  email: string;
+  username: string;
   isAdmin: boolean;
   /** False until they choose one through their link. */
   hasPassword: boolean;
@@ -79,17 +79,17 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export const api = {
-  signIn: (email: string, password: string) => request<void>("POST", "/auth/sign-in", { email, password }),
+  signIn: (username: string, password: string) => request<void>("POST", "/auth/sign-in", { username, password }),
   signOut: () => request<void>("POST", "/auth/sign-out"),
   /** Says whose link it is, without using it up. */
-  checkPasswordLink: (token: string) => request<{ email: string }>("POST", "/auth/password-link", { token }),
+  checkPasswordLink: (token: string) => request<{ username: string }>("POST", "/auth/password-link", { token }),
   /** Uses up the link, and signs in. */
   setPassword: (token: string, password: string) => request<void>("POST", "/auth/set-password", { token, password }),
-  getUser: () => request<{ email: string; isAdmin: boolean }>("GET", "/auth/me"),
+  getUser: () => request<{ username: string; isAdmin: boolean }>("GET", "/auth/me"),
 
   listAccounts: () => request<Account[]>("GET", "/users"),
   /** Returns the secret for a one-time link, which cannot be looked up again. */
-  addAccount: (email: string) => request<{ token: string }>("POST", "/users", { email }),
+  addAccount: (username: string) => request<{ token: string }>("POST", "/users", { username }),
   /** Also cancels the link the account had before. */
   createPasswordLink: (id: string) => request<{ token: string }>("POST", `/users/${id}/password-link`),
   removeAccount: (id: string) => request<void>("DELETE", `/users/${id}`),

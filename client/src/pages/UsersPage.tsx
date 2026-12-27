@@ -30,10 +30,10 @@ export function UsersPage() {
       {accounts ? (
         <Stack component="ul" p={0} m={0} style={{ listStyle: "none" }}>
           {accounts.map((account) => {
-            const isMe = account.email === user.email;
+            const isMe = account.username === user.username;
             return (
-              <Card component="li" key={account.id} padding="md" shadow="sm" aria-label={account.email}>
-                <Text fw={600} className="typed-text">{account.email}</Text>
+              <Card component="li" key={account.id} padding="md" shadow="sm" aria-label={account.username}>
+                <Text fw={600} className="typed-text">{account.username}</Text>
                 <Group gap="xs">
                   <Text c="dimmed">
                     {account.ornamentCount.toLocaleString()} {account.ornamentCount === 1 ? "ornament" : "ornaments"}
@@ -66,7 +66,7 @@ export function UsersPage() {
 
       {dialog?.kind === "add" && <AddDialog onClose={close} />}
       {dialog?.kind === "link" && (
-        <LinkDialog account={dialog.account} isMe={dialog.account.email === user.email} onClose={close} />
+        <LinkDialog account={dialog.account} isMe={dialog.account.username === user.username} onClose={close} />
       )}
       {dialog?.kind === "remove" && <RemoveDialog account={dialog.account} onClose={close} />}
     </Container>
@@ -75,18 +75,18 @@ export function UsersPage() {
 
 function AddDialog({ onClose }: { onClose: () => void }) {
   const client = useQueryClient();
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const add = useMutation({
-    mutationFn: () => api.addAccount(email),
+    mutationFn: () => api.addAccount(username),
     onSuccess: () => client.invalidateQueries({ queryKey: accountsQuery.queryKey }),
   });
-  const fieldError = add.error instanceof ApiError ? add.error.fields.email : undefined;
+  const fieldError = add.error instanceof ApiError ? add.error.fields.username : undefined;
 
   return (
     <Modal opened onClose={onClose} title={add.data ? "User added" : "Add a user"} centered
       closeOnClickOutside={!add.data} closeButtonProps={{ "aria-label": "Close" }}>
       {add.data ? (
-        <ShareLink email={email.trim()} token={add.data.token} onClose={onClose} />
+        <ShareLink username={username.trim()} token={add.data.token} onClose={onClose} />
       ) : (
         <form
           noValidate
@@ -98,9 +98,10 @@ function AddDialog({ onClose }: { onClose: () => void }) {
           <Stack>
             {add.isError && !fieldError && <ErrorMessage error={add.error} />}
             <Text>You get a link to send them, so they can choose their own password.</Text>
-            <TextInput label="Email" type="email" inputMode="email" autoComplete="off" autoCapitalize="none"
-              data-autofocus value={email} error={fieldError}
-              onChange={(event) => setEmail(event.currentTarget.value)} />
+            <TextInput label="Username" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+              description="What they sign in with, such as mary.smith."
+              data-autofocus value={username} error={fieldError}
+              onChange={(event) => setUsername(event.currentTarget.value)} />
             <Button type="submit" loading={add.isPending}>
               Add user
             </Button>
@@ -126,14 +127,14 @@ function LinkDialog({ account, isMe, onClose }: { account: Account; isMe: boolea
     <Modal opened onClose={onClose} title={title} centered closeOnClickOutside={!create.data}
       closeButtonProps={{ "aria-label": "Close" }}>
       {create.data && !isMe ? (
-        <ShareLink email={account.email} token={create.data.token} onClose={onClose} />
+        <ShareLink username={account.username} token={create.data.token} onClose={onClose} />
       ) : (
         <Stack>
           {create.isError && <ErrorMessage error={create.error} />}
           <Text className="typed-text">
             {isMe
               ? "Changing it signs you out on your other devices."
-              : `You get a link to send to ${account.email}, so they can choose a new password. ` +
+              : `You get a link to send to ${account.username}, so they can choose a new password. ` +
                 (account.hasPassword ? "Their current password works until they do. " : "") +
                 "Any earlier link stops working."}
           </Text>
@@ -146,13 +147,13 @@ function LinkDialog({ account, isMe, onClose }: { account: Account; isMe: boolea
   );
 }
 
-function ShareLink({ email, token, onClose }: { email: string; token: string; onClose: () => void }) {
+function ShareLink({ username, token, onClose }: { username: string; token: string; onClose: () => void }) {
   const url = `${window.location.origin}${setPasswordPath}#${token}`;
   const [isCopied, setIsCopied] = useState(false);
   return (
     <Stack>
       <Text className="typed-text">
-        {`Send this link to ${email} only. Whoever opens it can choose the password. It works once, for 7 days, and is not shown again.`}
+        {`Send this link to ${username} only. Whoever opens it can choose the password. It works once, for 7 days, and is not shown again.`}
       </Text>
       <TextInput label="Link" readOnly value={url} onFocus={(event) => event.currentTarget.select()} />
       {/* Browsers only offer these over HTTPS. Without them, the link can be copied from the field. */}
@@ -187,7 +188,7 @@ function RemoveDialog({ account, onClose }: { account: Account; onClose: () => v
         if (!hasStatus(error, 404)) throw error;
       }),
     onSuccess: () => {
-      notifications.show({ title: "Removed", message: `${account.email} no longer has an account.` });
+      notifications.show({ title: "Removed", message: `${account.username} no longer has an account.` });
       client.invalidateQueries({ queryKey: accountsQuery.queryKey });
       onClose();
     },
@@ -204,7 +205,7 @@ function RemoveDialog({ account, onClose }: { account: Account; onClose: () => v
       title="Remove this user?"
       message={
         <Stack>
-          {`${account.email} will not be able to sign in. ${collection} This cannot be undone.`}
+          {`${account.username} will not be able to sign in. ${collection} This cannot be undone.`}
           {remove.isError && <ErrorMessage error={remove.error} />}
         </Stack>
       }

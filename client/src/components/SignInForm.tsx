@@ -8,12 +8,12 @@ import { ErrorMessage } from "./Status";
 export function SignInForm() {
   const client = useQueryClient();
   const previousUser = client.getQueryData(userQuery.queryKey);
-  const [email, setEmail] = useState(previousUser?.email ?? "");
+  const [username, setUsername] = useState(previousUser?.username ?? "");
   const [password, setPassword] = useState("");
 
   const signIn = useMutation({
     mutationFn: async () => {
-      await api.signIn(email, password);
+      await api.signIn(username, password);
       await startSession(client);
     },
     onError: () => setPassword(""),
@@ -28,8 +28,9 @@ export function SignInForm() {
     >
       <Stack>
         {signIn.isError && <ErrorMessage error={signIn.error} />}
-        <TextInput label="Email" type="email" name="email" autoComplete="username" required withAsterisk={false}
-          value={email} onChange={(event) => setEmail(event.currentTarget.value)} />
+        <TextInput label="Username" name="username" autoComplete="username" required withAsterisk={false}
+          autoCapitalize="none" autoCorrect="off" spellCheck={false}
+          value={username} onChange={(event) => setUsername(event.currentTarget.value)} />
         <PasswordInput label="Password" name="password" autoComplete="current-password" required withAsterisk={false}
           visibilityToggleButtonProps={{ "aria-label": "Show password" }}
           value={password} onChange={(event) => setPassword(event.currentTarget.value)} />

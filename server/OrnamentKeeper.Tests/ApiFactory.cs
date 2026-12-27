@@ -35,17 +35,17 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>A client signed in to a new account with an empty collection.</summary>
     public async Task<HttpClient> CreateSignedInClientAsync(bool isAdmin = false)
     {
-        var email = $"{Guid.NewGuid():N}@example.com";
+        var username = $"{Guid.NewGuid():N}"[..20];
         const string password = "paper snowflake lane";
         await using (var scope = Services.CreateAsyncScope())
         {
             var accounts = scope.ServiceProvider.GetRequiredService<AccountService>();
-            Assert.True((await accounts.CreateAsync(email, password, isAdmin)).Succeeded);
+            Assert.True((await accounts.CreateAsync(username, password, isAdmin)).Succeeded);
         }
 
         var client = CreateClient();
         client.DefaultRequestHeaders.Add(ForgedRequestProtection.HeaderName, "1");
-        var response = await client.PostAsJsonAsync("/api/auth/sign-in", new { email, password });
+        var response = await client.PostAsJsonAsync("/api/auth/sign-in", new { username, password });
         response.EnsureSuccessStatusCode();
         return client;
     }

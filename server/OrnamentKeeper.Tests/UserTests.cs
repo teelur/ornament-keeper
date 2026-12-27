@@ -12,21 +12,21 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
     private const string Password = "paper snowflake lane";
     private const string NewPassword = "wooden sleigh bells";
 
-    private record UserRow(Guid Id, string Email, bool IsAdmin, bool HasPassword, int OrnamentCount);
+    private record UserRow(Guid Id, string Username, bool IsAdmin, bool HasPassword, int OrnamentCount);
 
-    private record Me(string Email, bool IsAdmin);
+    private record Me(string Username, bool IsAdmin);
 
-    private static string NewEmail() => $"{Guid.NewGuid():N}@example.com";
+    private static string NewUsername() => $"{Guid.NewGuid():N}"[..20];
 
-    private static async Task<UserRow> Find(HttpClient admin, string email) =>
-        (await admin.GetFromJsonAsync<List<UserRow>>("/api/users"))!.Single(u => u.Email == email);
+    private static async Task<UserRow> Find(HttpClient admin, string username) =>
+        (await admin.GetFromJsonAsync<List<UserRow>>("/api/users"))!.Single(u => u.Username == username);
 
     private async Task<UserRow> Add(HttpClient admin)
     {
-        var email = NewEmail();
-        var response = await admin.PostAsJsonAsync("/api/users", new { email });
+        var username = NewUsername();
+        var response = await admin.PostAsJsonAsync("/api/users", new { username });
         Assert.Equal(HttpStatusCode.NoContent, (await SetPassword(await Token(response), Password)).StatusCode);
-        return await Find(admin, email);
+        return await Find(admin, username);
     }
 
     private record Link(string Token);
@@ -50,11 +50,11 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
     private Task<HttpResponseMessage> SetPassword(string? token, string? password) =>
         NewClient().PostAsJsonAsync("/api/auth/set-password", new { token, password });
 
-    private async Task<(HttpClient, HttpStatusCode)> SignIn(string email, string password)
+    private async Task<(HttpClient, HttpStatusCode)> SignIn(string username, string password)
     {
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Add(ForgedRequestProtection.HeaderName, "1");
-        var response = await client.PostAsJsonAsync("/api/auth/sign-in", new { email, password });
+        var response = await client.PostAsJsonAsync("/api/auth/sign-in", new { username, password });
         return (client, response.StatusCode);
     }
 
@@ -67,7 +67,7 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var added = await Add(admin);
 
         Assert.False(added.IsAdmin);
-        var (client, status) = await SignIn(added.Email, Password);
+        var (client, status) = await SignIn(added.Username, Password);
         Assert.Equal(HttpStatusCode.NoContent, status);
         Assert.False((await client.GetFromJsonAsync<Me>("/api/auth/me"))!.IsAdmin);
     }
@@ -89,44 +89,44 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
             HttpResponseMessage[] responses =
             [
                 await client.GetAsync("/api/users"),
-                await client.PostAsJsonAsync("/api/users", new { email = NewEmail() }),
+                await client.PostAsJsonAsync("/api/users", new { username = NewUsername() }),
                 await client.PostAsync($"/api/users/{target.Id}/password-link", null),
                 await client.DeleteAsync($"/api/users/{target.Id}"),
             ];
             Assert.All(responses, response => Assert.Equal(expected, response.StatusCode));
         }
-        Assert.Equal(HttpStatusCode.NoContent, (await SignIn(target.Email, Password)).Item2);
+        Assert.Equal(HttpStatusCode.NoContent, (await SignIn(target.Username, Password)).Item2);
     }
 
     [Fact]
     public async Task Sending_isAdmin_does_not_make_an_admin()
     {
         var admin = await factory.CreateSignedInClientAsync(isAdmin: true);
-        var email = NewEmail();
-        await admin.PostAsJsonAsync("/api/users", new { email, isAdmin = true });
-        Assert.False((await Find(admin, email)).IsAdmin);
+        var username = NewUsername();
+        await admin.PostAsJsonAsync("/api/users", new { username, isAdmin = true });
+        Assert.False((await Find(admin, username)).IsAdmin);
     }
 
     [Fact]
     public async Task A_new_user_can_only_sign_in_after_choosing_a_password()
     {
         var admin = await factory.CreateSignedInClientAsync(isAdmin: true);
-        var email = NewEmail();
-        var token = await Token(await admin.PostAsJsonAsync("/api/users", new { email }));
-        Assert.False((await Find(admin, email)).HasPassword);
+        var username = NewUsername();
+        var token = await Token(await admin.PostAsJsonAsync("/api/users", new { username }));
+        Assert.False((await Find(admin, username)).HasPassword);
         foreach (var guess in new[] { "", Password, token })
         {
-            Assert.Equal(HttpStatusCode.Unauthorized, (await SignIn(email, guess)).Item2);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await SignIn(username, guess)).Item2);
         }
 
         var client = NewClient();
         var check = await client.PostAsJsonAsync("/api/auth/password-link", new { token });
-        Assert.Contains(email, await check.Content.ReadAsStringAsync());
+        Assert.Contains(username, await check.Content.ReadAsStringAsync());
         await client.PostAsJsonAsync("/api/auth/set-password", new { token, password = Password });
 
-        Assert.Equal(email, (await client.GetFromJsonAsync<Me>("/api/auth/me"))!.Email);
-        Assert.True((await Find(admin, email)).HasPassword);
-        Assert.Equal(HttpStatusCode.NoContent, (await SignIn(email, Password)).Item2);
+        Assert.Equal(username, (await client.GetFromJsonAsync<Me>("/api/auth/me"))!.Username);
+        Assert.True((await Find(admin, username)).HasPassword);
+        Assert.Equal(HttpStatusCode.NoContent, (await SignIn(username, Password)).Item2);
     }
 
     [Fact]
@@ -134,19 +134,19 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var admin = await factory.CreateSignedInClientAsync(isAdmin: true);
         var user = await Add(admin);
-        var (session, _) = await SignIn(user.Email, Password);
+        var (session, _) = await SignIn(user.Username, Password);
         var token = await NewLink(admin, user.Id);
         Assert.Equal(HttpStatusCode.OK, (await session.GetAsync("/api/auth/me")).StatusCode);
         for (var i = 0; i < 5; i++)
         {
-            await SignIn(user.Email, "not the password");
+            await SignIn(user.Username, "not the password");
         }
 
         await SetPassword(token, NewPassword);
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await session.GetAsync("/api/auth/me")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await SignIn(user.Email, Password)).Item2);
-        Assert.Equal(HttpStatusCode.NoContent, (await SignIn(user.Email, NewPassword)).Item2);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SignIn(user.Username, Password)).Item2);
+        Assert.Equal(HttpStatusCode.NoContent, (await SignIn(user.Username, NewPassword)).Item2);
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, (await SetPassword(token, "too short")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await SetPassword(token, NewPassword)).StatusCode);
         Assert.Equal(HttpStatusCode.Gone, (await SetPassword(token, Password)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await SignIn(user.Email, NewPassword)).Item2);
+        Assert.Equal(HttpStatusCode.NoContent, (await SignIn(user.Username, NewPassword)).Item2);
     }
 
     [Fact]
@@ -168,7 +168,7 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var admin = await factory.CreateSignedInClientAsync(isAdmin: true);
         var user = await Add(admin);
         var token = await NewLink(admin, user.Id);
-        await AccountCommands.RunAsync(["reset-password", user.Email], factory.Services, _ => NewPassword, TextWriter.Null);
+        await AccountCommands.RunAsync(["reset-password", user.Username], factory.Services, _ => NewPassword, TextWriter.Null);
         Assert.Equal(HttpStatusCode.Gone, (await SetPassword(token, Password)).StatusCode);
     }
 
@@ -207,7 +207,7 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
             Assert.Equal(HttpStatusCode.Gone, check.StatusCode);
             Assert.Equal(HttpStatusCode.Gone, (await SetPassword(token, NewPassword)).StatusCode);
         }
-        Assert.Equal(HttpStatusCode.NoContent, (await SignIn(user.Email, Password)).Item2);
+        Assert.Equal(HttpStatusCode.NoContent, (await SignIn(user.Username, Password)).Item2);
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var (removed, kept) = (await Add(admin), await Add(admin));
         foreach (var user in new[] { removed, kept })
         {
-            var (client, _) = await SignIn(user.Email, Password);
+            var (client, _) = await SignIn(user.Username, Password);
             var series = await client.PostAsJsonAsync("/api/series", new { name = "Frosty Friends" });
             var seriesId = (await series.Content.ReadFromJsonAsync<Row>())!.Id;
             var added = await client.PostAsJsonAsync("/api/ornaments", new { name = "Frosty", seriesId });
@@ -225,17 +225,17 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
             var photo = new ByteArrayContent(File.ReadAllBytes("Files/sideways-with-location.heic"));
             (await client.PutAsync($"/api/ornaments/{id}/photo", photo)).EnsureSuccessStatusCode();
         }
-        Assert.Equal(1, (await Find(admin, removed.Email)).OrnamentCount);
+        Assert.Equal(1, (await Find(admin, removed.Username)).OrnamentCount);
         var filesBefore = Directory.GetFiles(factory.PhotoFolder).Length;
-        var (session, _) = await SignIn(removed.Email, Password);
+        var (session, _) = await SignIn(removed.Username, Password);
 
         var response = await admin.DeleteAsync($"/api/users/{removed.Id}");
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(filesBefore - 2, Directory.GetFiles(factory.PhotoFolder).Length);
         Assert.Equal(HttpStatusCode.Unauthorized, (await session.GetAsync("/api/ornaments")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await SignIn(removed.Email, Password)).Item2);
-        Assert.Equal(1, (await Find(admin, kept.Email)).OrnamentCount);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SignIn(removed.Username, Password)).Item2);
+        Assert.Equal(1, (await Find(admin, kept.Username)).OrnamentCount);
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(await db.Users.CountAsync(), await db.Collections.CountAsync());
@@ -248,28 +248,46 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
     public async Task Admins_cannot_remove_themselves()
     {
         var admin = await factory.CreateSignedInClientAsync(isAdmin: true);
-        var me = await Find(admin, (await admin.GetFromJsonAsync<Me>("/api/auth/me"))!.Email);
+        var me = await Find(admin, (await admin.GetFromJsonAsync<Me>("/api/auth/me"))!.Username);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"/api/users/{me.Id}")).StatusCode);
-        Assert.True((await Find(admin, me.Email)).IsAdmin);
+        Assert.True((await Find(admin, me.Username)).IsAdmin);
     }
 
     [Fact]
     public async Task Mistakes_are_explained_by_field()
     {
         var admin = await factory.CreateSignedInClientAsync(isAdmin: true);
-        var taken = (await Add(admin)).Email.ToUpperInvariant();
-        foreach (var (email, message) in new[]
+        var taken = (await Add(admin)).Username.ToUpperInvariant();
+        await AssertProblem(
+            await admin.PostAsJsonAsync("/api/users", new { username = taken }),
+            "username",
+            "This username is taken."
+        );
+        foreach (var username in new[]
             {
-                (taken, "This email already has an account."),
-                ("not an email", "Enter a valid email address."),
-                ("", "Enter a valid email address."),
-                (new string('a', 300) + "@example.com", "Use 256 characters or fewer."),
+                null,
+                "",
+                "ab",
+                new string('a', 31),
+                "two words",
+                "mom@example.com",
+                ".mom",
+                "mom\nmom",
+                "mömmy",
             })
         {
-            await AssertProblem(await admin.PostAsJsonAsync("/api/users", new { email }), "email", message);
+            await AssertProblem(
+                await admin.PostAsJsonAsync("/api/users", new { username }),
+                "username",
+                "Use 3 to 30 letters, numbers, dots, dashes or underscores. Start with a letter or number."
+            );
+        }
+        foreach (var username in new[] { NewUsername()[..3], $"M.o_m-{NewUsername()}xyz1" })
+        {
+            await Token(await admin.PostAsJsonAsync("/api/users", new { username }));
         }
 
-        var token = await Token(await admin.PostAsJsonAsync("/api/users", new { email = NewEmail() }));
+        var token = await Token(await admin.PostAsJsonAsync("/api/users", new { username = NewUsername() }));
         await AssertProblem(await SetPassword(token, "too short"), "password", "Use at least 12 characters.");
         await AssertProblem(await SetPassword(token, null), "password", "Use at least 12 characters.");
 
@@ -286,10 +304,10 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [Fact]
     public async Task The_command_creates_an_admin()
     {
-        var email = NewEmail();
-        var code = await AccountCommands.RunAsync(["create-admin", email], factory.Services, _ => Password, TextWriter.Null);
+        var username = NewUsername();
+        var code = await AccountCommands.RunAsync(["create-admin", username], factory.Services, _ => Password, TextWriter.Null);
         Assert.Equal(0, code);
-        var (client, _) = await SignIn(email, Password);
+        var (client, _) = await SignIn(username, Password);
         Assert.True((await client.GetFromJsonAsync<Me>("/api/auth/me"))!.IsAdmin);
     }
 }

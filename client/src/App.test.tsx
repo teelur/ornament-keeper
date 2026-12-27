@@ -30,20 +30,20 @@ describe("signing in", () => {
   test("shows the collection after the right password", async () => {
     fakeApi({ signedIn: false, ornaments: [dogHouse] });
     open();
-    await user.type(await field("Email"), "mom@example.com");
+    await user.type(await field("Username"), "mom");
     await user.type(screen.getByLabelText("Password"), "right password");
     await press("Sign in");
     expect(await screen.findByText(dogHouse.name)).toBeInTheDocument();
   });
 
-  test("explains a wrong password and keeps the email", async () => {
+  test("explains a wrong password and keeps the username", async () => {
     fakeApi({ signedIn: false });
     open();
-    await user.type(await field("Email"), "mom@example.com");
+    await user.type(await field("Username"), "mom");
     await user.type(screen.getByLabelText("Password"), "wrong password");
     await press("Sign in");
-    expect(await screen.findByRole("alert")).toHaveTextContent("The email or password is wrong.");
-    expect(await field("Email")).toHaveValue("mom@example.com");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The username or password is wrong.");
+    expect(await field("Username")).toHaveValue("mom");
     expect(screen.getByLabelText("Password")).toHaveValue("");
   });
 
@@ -64,7 +64,7 @@ describe("signing in", () => {
     await press("Save");
 
     const dialog = await screen.findByRole("dialog", { name: "Sign in again" });
-    expect(within(dialog).getByRole("textbox", { name: "Email" })).toHaveValue("mom@example.com");
+    expect(within(dialog).getByRole("textbox", { name: "Username" })).toHaveValue("mom");
     await user.type(within(dialog).getByLabelText("Password"), "right password");
     await user.click(within(dialog).getByRole("button", { name: "Sign in" }));
 
@@ -200,7 +200,7 @@ describe("one-time links", () => {
     const api = fakeApi({ signedIn: false, ornaments: [dogHouse] });
     api.linkToken = "secret";
     open("/set-password#secret");
-    expect(await field("Email")).toHaveValue("mom@example.com");
+    expect(await field("Username")).toHaveValue("mom");
     await user.type(screen.getByLabelText("New password"), "short");
     await press("Save and sign in");
     expect(await screen.findByText("Use at least 12 characters.")).toBeInTheDocument();
@@ -222,7 +222,7 @@ describe("one-time links", () => {
 
 describe("managing users", () => {
   const me = { isAdmin: true, ornamentCount: 1 };
-  const aunt = { email: "aunt@example.com", ornamentCount: 214 };
+  const aunt = { username: "aunt", ornamentCount: 214 };
   const card = (name: string) => screen.findByRole("listitem", { name });
 
   test("is only offered to admins", async () => {
@@ -243,23 +243,23 @@ describe("managing users", () => {
     open();
     await user.click(await screen.findByRole("link", { name: "Users" }));
     await press("Add a user");
-    await user.type(await field("Email"), "aunt");
-    api.nextProblem = { status: 400, body: { errors: { email: ["Enter a valid email address."] } } };
+    await user.type(await field("Username"), "au");
+    api.nextProblem = { status: 400, body: { errors: { username: ["Use 3 to 30 letters."] } } };
     await press("Add user");
-    expect(await screen.findByText("Enter a valid email address.")).toBeInTheDocument();
+    expect(await screen.findByText("Use 3 to 30 letters.")).toBeInTheDocument();
 
-    await user.type(await field("Email"), "@example.com");
+    await user.type(await field("Username"), "nt");
     await press("Add user");
     expect(await field("Link")).toHaveValue("http://localhost:3000/set-password#new-user-token");
     await press("Done");
-    expect(await card("aunt@example.com")).toHaveTextContent("No password yet");
-    expect(api.changes.at(-1)!.body).toEqual({ email: "aunt@example.com" });
+    expect(await card("aunt")).toHaveTextContent("No password yet");
+    expect(api.changes.at(-1)!.body).toEqual({ username: "aunt" });
   });
 
   test("makes a link for a forgotten password only after confirming", async () => {
     const api = fakeApi({ accounts: [me, aunt] });
     open("/users");
-    await user.click(within(await card(aunt.email)).getByRole("button", { name: "Reset password" }));
+    await user.click(within(await card(aunt.username)).getByRole("button", { name: "Reset password" }));
     expect(await screen.findByText(/Their current password works until they do/)).toBeInTheDocument();
     expect(api.changes).toEqual([]);
     await press("Make a link");
@@ -281,13 +281,13 @@ describe("managing users", () => {
   test("removes someone else only after confirming", async () => {
     const api = fakeApi({ accounts: [me, aunt] });
     open("/users");
-    expect(within(await card("mom@example.com")).queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
-    await user.click(within(await card(aunt.email)).getByRole("button", { name: "Remove" }));
+    expect(within(await card("mom")).queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
+    await user.click(within(await card(aunt.username)).getByRole("button", { name: "Remove" }));
     const dialog = await screen.findByRole("dialog", { name: "Remove this user?" });
     expect(dialog).toHaveTextContent("All 214 of their ornaments and photos will be deleted too.");
     expect(api.changes).toEqual([]);
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
-    await waitFor(() => expect(screen.queryByRole("listitem", { name: aunt.email })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("listitem", { name: aunt.username })).not.toBeInTheDocument());
     expect(api.accounts).toHaveLength(1);
   });
 });
