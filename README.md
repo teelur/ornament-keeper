@@ -108,3 +108,16 @@ After changing the data model, add a migration. The app applies it when it start
 dotnet tool restore
 dotnet ef migrations add <Name> --project server/OrnamentKeeper.Api --output-dir Data/Migrations
 ```
+
+## Release
+
+Publishing a GitHub release builds the image for `linux/amd64` and `linux/arm64`
+and pushes it to Docker Hub as `<username>/ornament-keeper`. Release tag `v1.2.3`
+is tagged `1.2.3`, `1.2`, and `latest`. A prerelease such as `v1.3.0-rc1` gets its
+version tags but not `latest`.
+
+One-time setup in the GitHub repository:
+
+- Settings → Secrets and variables → Actions → Variables: add `DOCKERHUB_USERNAME`.
+- Settings → Secrets and variables → Actions → Secrets: add `DOCKERHUB_TOKEN`, a Docker Hub
+  access token with Read & Write scope.

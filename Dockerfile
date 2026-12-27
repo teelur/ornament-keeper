@@ -1,4 +1,6 @@
-FROM node:24-slim AS client
+# The build stages output platform-independent files, so they run natively on the
+# builder instead of under emulation. Only the final runtime stage targets each platform.
+FROM --platform=$BUILDPLATFORM node:24-slim AS client
 WORKDIR /client
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
@@ -7,7 +9,7 @@ RUN yarn install --immutable
 COPY client/ ./
 RUN yarn build
 
-FROM mcr.microsoft.com/dotnet/sdk:11.0 AS server
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0 AS server
 WORKDIR /server
 COPY server/OrnamentKeeper.Api/OrnamentKeeper.Api.csproj OrnamentKeeper.Api/
 RUN dotnet restore OrnamentKeeper.Api
