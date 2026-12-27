@@ -84,11 +84,13 @@ docker compose -p rehearsal down -v
 
 ## 5. Load Mom's note
 
-First create her account. It asks for a password.
+First create an admin account for yourself. It asks for a password.
 
 ```bash
-docker compose exec app dotnet OrnamentKeeper.Api.dll create-account <email>
+docker compose exec app dotnet OrnamentKeeper.Api.dll create-admin <email>
 ```
+
+Sign in, open **Users**, and add an account for her.
 
 Turn the note into a CSV file with this first line. Only `name` is required, and
 other columns can be left out. Put anything unclear in `notes`.

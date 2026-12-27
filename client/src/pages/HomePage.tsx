@@ -48,9 +48,9 @@ export function HomePage() {
   return (
     <Container component="main" size="sm" pt="lg" pb={120}>
       <title>My ornaments - Ornament Keeper</title>
-      <Group justify="space-between" wrap="nowrap" align="flex-start">
+      <Group justify="space-between" gap={0}>
         <Title order={1}>My ornaments</Title>
-        <Group gap={0} wrap="nowrap">
+        <Group gap={0} mx="-xs">
           {user?.isAdmin && (
             <Button component={Link} to="/users" variant="subtle" px="xs">
               Users

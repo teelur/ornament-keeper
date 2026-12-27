@@ -22,9 +22,11 @@ using the site.
 
 - Sign in with email and password, and stay signed in on her own phone.
 - Sign out.
-- No public sign-up. Tyler creates accounts. **(proposed)**
-- Tyler can reset a forgotten password, so no email service is needed yet.
-  **(proposed)**
+- No public sign-up. Tyler has an admin account with a Users page, for adding
+  accounts, resetting forgotten passwords, and removing accounts with their
+  collections. No email service is needed yet.
+- Admins see how many ornaments someone has, but not which ones. The first admin
+  is created with a command, and other accounts made on the page are not admins.
 - Passwords have at least 12 characters, with no rules about symbols, and are
   hashed by ASP.NET Core Identity.
 - Five failed sign-ins in a row lock the account for 15 minutes.
@@ -144,7 +146,7 @@ for her once, using a script. An import screen is not part of the MVP.
 - Barcode scanning or photo recognition
 - A full Hallmark catalog (needs a data source and a rights check)
 - Self-service sign-up and password reset by email
-- Billing, plans, and an admin area
+- Billing and plans
 - Sharing a collection
 
 ## Screens
@@ -242,8 +244,8 @@ one person, but these choices are cheap now and costly to change later:
   access, and files are never served from a public folder.
 - **Nothing is hard-coded for Mom.** Settings come from configuration.
 
-Not built until there is demand: public sign-up, email, billing, plans, an admin
-area, and scaling beyond one server.
+Not built until there is demand: public sign-up, email, billing, plans, and
+scaling beyond one server.
 
 Settle before opening it to the public:
 

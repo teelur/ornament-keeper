@@ -20,13 +20,16 @@ Mac use Chrome or Firefox here, or the phone testing below.
 
 ## Accounts
 
-There is no public sign-up. With the app running, create an account or reset a
-password from the command line. Both ask for the password, which must have at
-least 12 characters. A few unrelated words work well.
+There is no public sign-up. With the app running, create an admin account for
+yourself. It asks for a password with at least 12 characters. A few unrelated
+words work well.
 
 ```bash
-docker compose exec app dotnet OrnamentKeeper.Api.dll create-account <email>
+docker compose exec app dotnet OrnamentKeeper.Api.dll create-admin <email>
 ```
+
+Then sign in and open **Users** to add people, reset passwords, or remove
+accounts. If you forget your own password, reset it from the command line:
 
 ```bash
 docker compose exec app dotnet OrnamentKeeper.Api.dll reset-password <email>
@@ -78,7 +81,7 @@ Then open http://localhost:5173. The API expects the password from `.env.example
 To create an account for development:
 
 ```bash
-dotnet run --project server/OrnamentKeeper.Api -- create-account <email>
+dotnet run --project server/OrnamentKeeper.Api -- create-admin <email>
 ```
 
 API requests that change something must send an `X-Ornament-Keeper` header with
