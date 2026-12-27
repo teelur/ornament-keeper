@@ -57,14 +57,14 @@ jobs:
 
       - uses: docker/login-action@v4
         with:
-          username: ${{ vars.DOCKERHUB_USERNAME }}
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # Release tag v1.2.3 becomes the tags 1.2.3, 1.2, and latest.
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ${{ vars.DOCKERHUB_USERNAME }}/ornament-keeper
+          images: ${{ secrets.DOCKERHUB_USERNAME }}/ornament-keeper
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
