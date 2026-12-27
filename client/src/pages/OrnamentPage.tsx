@@ -6,7 +6,7 @@ import { Link, useParams } from "react-router";
 import { api, hasStatus, type Ornament } from "../api";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { PageHeader } from "../components/PageHeader";
-import { PhotoPlaceholder } from "../components/PhotoPlaceholder";
+import { Photo } from "../components/Photo";
 import { ErrorMessage, Loading } from "../components/Status";
 import { editionLabel } from "../describeOrnament";
 import { ornamentQuery, seriesQuery } from "../queries";
@@ -56,8 +56,8 @@ function Details({ ornament }: { ornament: Ornament }) {
     <>
       <PageHeader title={ornament.name} />
       <Card padding="lg" shadow="sm">
-        <Card.Section h={240}>
-          <PhotoPlaceholder />
+        <Card.Section className="page-photo">
+          <Photo ornament={ornament} size="full" />
         </Card.Section>
         <Stack component="dl" gap="sm" mt="lg" mb={0}>
           {ornament.isSpecialEdition && (

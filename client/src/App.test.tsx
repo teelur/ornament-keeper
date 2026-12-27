@@ -195,6 +195,68 @@ describe("adding", () => {
   });
 });
 
+describe("photos", () => {
+  const photo = (size = 10) => new File([new Uint8Array(size)], "santa.heic", { type: "image/heic" });
+  const choose = async (file: File) => {
+    await screen.findByRole("group", { name: "Photo" });
+    await user.upload(document.querySelector<HTMLInputElement>("input[type=file]")!, file);
+  };
+
+  test("are added with a new ornament, and shown", async () => {
+    const api = fakeApi();
+    open("/add");
+    await choose(photo());
+    expect(await screen.findByRole("img", { name: "Chosen photo" })).toHaveAttribute("src", "blob:preview");
+    await user.type(await field(/^Name/), "Santa");
+    await press("Save and add another");
+    await waitFor(() => expect(screen.queryByRole("img", { name: "Chosen photo" })).not.toBeInTheDocument());
+    await user.type(await field(/^Name/), "No photo");
+    await press("Save");
+    await heading("My ornaments");
+    expect(api.ornaments.map(({ name, photoId }) => [name, photoId])).toEqual([
+      ["No photo", null], ["Santa", "photo-of-santa.heic"],
+    ]);
+    await user.click(await screen.findByRole("link", { name: /Santa/ }));
+    expect(await screen.findByRole("img", { name: "Photo of Santa" }))
+      .toHaveAttribute("src", "/api/photos/photo-of-santa.heic/full");
+  });
+
+  test("that fail can be tried again without adding the ornament twice", async () => {
+    const api = fakeApi();
+    api.photoProblem = "This file could not be read as a photo.";
+    open("/add");
+    await choose(photo());
+    await user.type(await field(/^Name/), "Santa");
+    await press("Save");
+    expect(await screen.findByRole("alert"))
+      .toHaveTextContent("Everything except the photo is saved. This file could not be read as a photo.");
+    api.photoProblem = null;
+    await press("Save");
+    await heading("My ornaments");
+    expect(api.ornaments).toHaveLength(1);
+    expect(api.ornaments[0]).toMatchObject({ name: "Santa", photoId: "photo-of-santa.heic" });
+  });
+
+  test("can be removed", async () => {
+    const api = fakeApi({ ornaments: [{ ...dogHouse, photoId: "old" }] });
+    open("/ornaments/ornament-0/edit");
+    await press("Remove photo");
+    expect(api.changes).toEqual([]);
+    await press("Save");
+    await heading(dogHouse.name);
+    expect(api.ornaments[0]!.photoId).toBeNull();
+    expect(screen.queryByRole("img", { name: /Photo of/ })).not.toBeInTheDocument();
+  });
+
+  test("over the size limit are refused before uploading", async () => {
+    fakeApi();
+    open("/add");
+    await choose(photo(25 * 1024 * 1024 + 1));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This photo is too large.");
+    expect(screen.getByRole("button", { name: "Add a photo" })).toBeInTheDocument();
+  });
+});
+
 describe("the collection", () => {
   const series = ["Frosty Friends"];
   const standard = { ...frosty, name: "Frosty Friends 2025", year: 2025, isSpecialEdition: false, editionName: null };

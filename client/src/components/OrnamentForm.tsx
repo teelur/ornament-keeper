@@ -1,11 +1,12 @@
 import { Autocomplete, Button, Stack, Switch, Textarea, TextInput } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router";
-import { api, ApiError, type Ornament, type OrnamentInput } from "../api";
+import { api, ApiError, describeError, type Ornament, type OrnamentInput } from "../api";
 import { ornamentQuery, seriesQuery } from "../queries";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { PhotoField, type PhotoChange } from "./PhotoField";
 import { ErrorMessage } from "./Status";
 
 // Field names match the API, so its error messages land on the right field.
@@ -54,6 +55,17 @@ async function save(values: Values, id?: string) {
   return id ? api.editOrnament(id, input) : api.addOrnament(input);
 }
 
+async function savePhoto(saved: Ornament, change: PhotoChange) {
+  try {
+    if (change) return await api.uploadPhoto(saved.id, change);
+    if (change === null) await api.removePhoto(saved.id);
+    return { ...saved, photoId: change === null ? null : saved.photoId };
+  } catch (error) {
+    const status = error instanceof ApiError ? error.status : 0;
+    throw new ApiError(status, `Everything except the photo is saved. ${describeError(error)}`);
+  }
+}
+
 interface Props {
   /** The ornament to edit. Leave out to add a new one. */
   ornament?: Ornament;
@@ -64,6 +76,9 @@ export function OrnamentForm({ ornament, onSaved }: Props) {
   const client = useQueryClient();
   const { data: allSeries = [] } = useQuery(seriesQuery);
   const isDone = useRef(false);
+  // Set once saved, so trying again after a photo problem does not add the ornament twice.
+  const savedId = useRef(ornament?.id);
+  const [photo, setPhoto] = useState<PhotoChange>();
 
   const form = useForm<Values>({
     initialValues: toValues(ornament),
@@ -81,12 +96,20 @@ export function OrnamentForm({ ornament, onSaved }: Props) {
   const focusField = (name: string) => form.getInputNode(name)?.focus();
 
   const mutation = useMutation({
-    mutationFn: ({ values }: { values: Values; addAnother: boolean }) => save(values, ornament?.id),
-    onSuccess: (saved, { addAnother }) => {
-      client.setQueryData(ornamentQuery(saved.id).queryKey, saved);
+    mutationFn: async ({ values }: { values: Values; addAnother: boolean }) => {
+      const saved = await save(values, savedId.current);
+      savedId.current = saved.id;
+      return savePhoto(saved, photo);
+    },
+    onSettled: () => {
       client.invalidateQueries({ queryKey: ["ornaments"] });
       client.invalidateQueries({ queryKey: seriesQuery.queryKey });
+    },
+    onSuccess: (saved, { addAnother }) => {
+      client.setQueryData(ornamentQuery(saved.id).queryKey, saved);
       if (addAnother) {
+        savedId.current = undefined;
+        setPhoto(undefined);
         form.reset();
         window.scrollTo({ top: 0 });
       } else {
@@ -122,7 +145,7 @@ export function OrnamentForm({ ornament, onSaved }: Props) {
   }
 
   // Ask before losing what was typed, both inside the app and when closing the page.
-  const hasUnsavedChanges = form.isDirty();
+  const hasUnsavedChanges = form.isDirty() || photo !== undefined;
   const blocker = useBlocker(() => hasUnsavedChanges && !isDone.current);
   useEffect(() => {
     if (!hasUnsavedChanges) return;
@@ -140,6 +163,7 @@ export function OrnamentForm({ ornament, onSaved }: Props) {
       }}
     >
       <Stack>
+        <PhotoField photoId={ornament?.photoId ?? null} change={photo} onChange={setPhoto} />
         <TextInput label="Name" required maxLength={200} autoComplete="off" {...form.getInputProps("name")} />
         <TextInput label="Year" inputMode="numeric" autoComplete="off" {...form.getInputProps("year")} />
         <Autocomplete label="Series" maxLength={200} autoComplete="off"

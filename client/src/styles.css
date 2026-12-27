@@ -44,6 +44,28 @@ html {
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: cover;
+}
+
+.page-photo {
+  min-height: 15rem;
+}
+
+/* The whole photo, however tall. Cards crop it instead. */
+.page-photo img {
+  height: auto;
+}
+
+.page-photo svg {
+  height: 15rem;
+}
+
+.photo-preview {
+  flex-shrink: 0;
+  width: 7rem;
+  height: 7rem;
+  overflow: hidden;
+  border-radius: var(--mantine-radius-lg);
 }
 
 .photo-placeholder {

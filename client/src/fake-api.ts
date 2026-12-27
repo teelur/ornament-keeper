@@ -6,6 +6,8 @@ export function fakeApi(options: { signedIn?: boolean; ornaments?: Partial<Ornam
   const state = {
     signedIn: options.signedIn ?? true,
     offline: false,
+    /** Uploads fail with this message. */
+    photoProblem: null as string | null,
     /** Returned once by the next change, instead of making it. */
     nextProblem: null as { status: number; body: object } | null,
     series: (options.series ?? []).map((name, i): Series => ({ id: `series-${i}`, name, ornamentCount: 1 })),
@@ -15,11 +17,12 @@ export function fakeApi(options: { signedIn?: boolean; ornaments?: Partial<Ornam
   };
   state.ornaments = (options.ornaments ?? []).map((ornament, i) => ({
     id: `ornament-${i}`, name: "Unnamed", year: null, series: null, numberInSeries: null,
-    isSpecialEdition: false, editionName: null, itemNumber: null, notes: null, ...ornament,
+    isSpecialEdition: false, editionName: null, itemNumber: null, notes: null, photoId: null, ...ornament,
   }));
 
   const toOrnament = (id: string, { seriesId, ...rest }: OrnamentInput): Ornament => ({
     id, ...rest, series: state.series.find((series) => series.id === seriesId) ?? null,
+    photoId: state.ornaments.find((ornament) => ornament.id === id)?.photoId ?? null,
   });
 
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -27,7 +30,7 @@ export function fakeApi(options: { signedIn?: boolean; ornaments?: Partial<Ornam
     const { pathname, searchParams: params } = new URL(url, "http://localhost");
     const path = pathname.replace("/api", "");
     const method = init.method!;
-    const body = init.body ? JSON.parse(init.body as string) : undefined;
+    const body = typeof init.body === "string" ? JSON.parse(init.body) : init.body;
     const empty = (status: number) => new Response(null, { status });
 
     if (path === "/auth/sign-in") {
@@ -83,8 +86,13 @@ export function fakeApi(options: { signedIn?: boolean; ornaments?: Partial<Ornam
       return Response.json(added, { status: 201 });
     }
 
-    const index = state.ornaments.findIndex((ornament) => path === `/ornaments/${ornament.id}`);
+    const index = state.ornaments.findIndex((ornament) => path.startsWith(`/ornaments/${ornament.id}`));
     if (index < 0) return empty(404);
+    if (path.endsWith("/photo")) {
+      if (state.photoProblem) return Response.json({ detail: state.photoProblem }, { status: 400 });
+      state.ornaments[index]!.photoId = method === "PUT" ? `photo-of-${(body as File).name}` : null;
+      return method === "PUT" ? Response.json(state.ornaments[index]) : empty(204);
+    }
     if (method === "DELETE") {
       state.ornaments.splice(index, 1);
       return empty(204);

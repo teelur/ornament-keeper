@@ -3,13 +3,13 @@ import { memo } from "react";
 import { Link } from "react-router";
 import type { Ornament } from "../api";
 import { describeOrnament, editionLabel } from "../describeOrnament";
-import { PhotoPlaceholder } from "./PhotoPlaceholder";
+import { Photo } from "./Photo";
 
 const OrnamentCard = memo(function OrnamentCard({ ornament }: { ornament: Ornament }) {
   return (
     <Card component={Link} to={`/ornaments/${ornament.id}`} padding="sm" shadow="xs" h="100%">
       <Card.Section className="card-photo">
-        <PhotoPlaceholder />
+        <Photo ornament={ornament} size="thumbnail" />
       </Card.Section>
       <Text fw={650} mt="xs" lh={1.3} className="typed-text">{ornament.name}</Text>
       <Text size="sm" c="dimmed" className="typed-text">{describeOrnament(ornament)}</Text>

@@ -14,9 +14,10 @@ export interface Ornament {
   editionName: string | null;
   itemNumber: string | null;
   notes: string | null;
+  photoId: string | null;
 }
 
-export interface OrnamentInput extends Omit<Ornament, "id" | "series"> {
+export interface OrnamentInput extends Omit<Ornament, "id" | "series" | "photoId"> {
   seriesId: string | null;
 }
 
@@ -39,15 +40,20 @@ export class ApiError extends Error {
   }
 }
 
+/** The API refuses anything larger. */
+export const maxPhotoBytes = 25 * 1024 * 1024;
+
+export const photoUrl = (photoId: string, size: "full" | "thumbnail") => `/api/photos/${photoId}/${size}`;
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method,
     headers: {
       // The API requires this on every change, to block requests forged by other websites.
       "X-Ornament-Keeper": "1",
-      ...(body !== undefined && { "Content-Type": "application/json" }),
+      ...(body !== undefined && !(body instanceof Blob) && { "Content-Type": "application/json" }),
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
   });
 
   if (!response.ok) {
@@ -76,6 +82,9 @@ export const api = {
   getOrnament: (id: string) => request<Ornament>("GET", `/ornaments/${id}`),
   addOrnament: (input: OrnamentInput) => request<Ornament>("POST", "/ornaments", input),
   editOrnament: (id: string, input: OrnamentInput) => request<Ornament>("PUT", `/ornaments/${id}`, input),
+  /** Replaces the photo the ornament had. */
+  uploadPhoto: (id: string, photo: File) => request<Ornament>("PUT", `/ornaments/${id}/photo`, photo),
+  removePhoto: (id: string) => request<void>("DELETE", `/ornaments/${id}/photo`),
   deleteOrnament: (id: string) => request<void>("DELETE", `/ornaments/${id}`),
 };
 
