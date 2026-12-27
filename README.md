@@ -4,6 +4,7 @@ A website for keeping track of a Hallmark ornament collection.
 
 - [Feature spec](docs/SPEC.md)
 - [Build plan](docs/BUILD_PLAN.md)
+- [Launch and run the site](docs/LAUNCH.md)
 
 ## Run it
 

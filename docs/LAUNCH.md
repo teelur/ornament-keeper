@@ -1,0 +1,135 @@
+# Launch and run the site
+
+Everything on the server runs in Docker. Run these commands on the server, in
+the folder with the code, unless a step says otherwise.
+
+## 1. Prepare
+
+- **Server:** Ubuntu or Debian, with 2 GB of memory or more. Building the app and
+  converting large photos both need it.
+- **Domain:** an A record that points to the server's address. If you add an AAAA
+  record, it must point to the server too.
+- **Backup storage:** a private bucket at any S3-compatible service, at a
+  different company than the server. Give its key access to that bucket only.
+- **Firewall:** allow incoming TCP 22, 80 and 443, and UDP 443. Nothing else.
+- **SSH:** sign in with a key, and turn off password sign-in.
+- **Docker:** install it from [Docker's own packages](https://docs.docker.com/engine/install/).
+
+## 2. Start the site
+
+```bash
+git clone https://github.com/teelur/ornament-keeper.git && cd ornament-keeper
+```
+
+```bash
+cp deploy/env.example .env && chmod 600 .env
+```
+
+Fill in every value in `.env`. Keep a copy of `RESTIC_PASSWORD` in a password
+manager: without it, the backups cannot be opened.
+
+```bash
+docker compose up -d --build
+```
+
+Open the domain. The certificate can take a minute the first time. If it does not
+arrive, `docker compose logs proxy` says why.
+
+## 3. Set up backups
+
+Once, to prepare the storage:
+
+```bash
+docker compose run --rm backup init
+```
+
+Then make the first backup:
+
+```bash
+deploy/backup.sh
+```
+
+To run it every night, open the schedule with `crontab -e` and add this line,
+with the real path. The user needs permission to run Docker.
+
+```
+30 3 * * * /path/to/ornament-keeper/deploy/backup.sh > /path/to/ornament-keeper/backup/last-run.log 2>&1
+```
+
+Backups are kept for 7 days, 5 weeks and 12 months. Set `BACKUP_PING_URL` to
+hear about a missed one. Without it, a failing backup goes unnoticed.
+
+## 4. Rehearse a restore
+
+This restores the latest backup into a second copy, next to the real site. Do it
+once before launch, and again after a big change.
+
+```bash
+COMPOSE_PROJECT_NAME=rehearsal APP_PORT=8090 deploy/restore.sh
+```
+
+Compare the count with the real site, by running this with and without
+`-p rehearsal`:
+
+```bash
+docker compose -p rehearsal exec db psql -U ornament_keeper -c 'select count(*), count("PhotoId") as photos from "Ornaments"'
+```
+
+Then remove the copy. Check that the command says `rehearsal`, because `-v`
+deletes its data:
+
+```bash
+docker compose -p rehearsal down -v
+```
+
+## 5. Load Mom's note
+
+First create her account. It asks for a password.
+
+```bash
+docker compose exec app dotnet OrnamentKeeper.Api.dll create-account <email>
+```
+
+Turn the note into a CSV file with this first line. Only `name` is required, and
+other columns can be left out. Put anything unclear in `notes`.
+
+```
+name,year,series,number in series,special edition,edition name,item number,notes
+Frosty Friends 2026,2026,Frosty Friends,47,,,5QXR8002,
+Frosty Friends Repaint,2026,Frosty Friends,47,yes,Repaint,,
+```
+
+Save it as `import/list.csv`. Git ignores that folder, which matters because the
+repo is public. Check the list, which saves nothing:
+
+```bash
+docker compose exec -T app dotnet OrnamentKeeper.Api.dll import-ornaments <email> < import/list.csv
+```
+
+Compare the totals with the note, and look for one series spelled two ways. When
+it is right, save it. This needs an empty collection, so it cannot load twice.
+
+```bash
+docker compose exec -T app dotnet OrnamentKeeper.Api.dll import-ornaments <email> --save < import/list.csv
+```
+
+## Update the site
+
+```bash
+deploy/backup.sh && git pull && docker compose up -d --build && docker compose restart proxy
+```
+
+## Recover from a disaster
+
+On a new server, do steps 1 and 2 with the same `.env`, skip step 3's `init`, and
+then:
+
+```bash
+deploy/restore.sh
+```
+
+To pick an older backup, list them and pass the ID to `deploy/restore.sh`:
+
+```bash
+docker compose run --rm backup snapshots
+```
