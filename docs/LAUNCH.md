@@ -29,7 +29,7 @@ Fill in every value in `.env`. Keep a copy of `RESTIC_PASSWORD` in a password
 manager: without it, the backups cannot be opened.
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 ```
 
 Open the domain. The certificate can take a minute the first time. If it does not
@@ -125,7 +125,7 @@ own password, and lands in her collection.
 ## Update the site
 
 ```bash
-deploy/backup.sh && git pull && docker compose up -d --build && docker compose restart proxy
+deploy/backup.sh && git pull && docker compose pull && docker compose up -d && docker compose restart proxy
 ```
 
 ## Recover from a disaster

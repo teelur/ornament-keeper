@@ -2,7 +2,8 @@ name: ornament-keeper
 
 services:
   app:
-    build: .
+    # The image the release workflow publishes. Tag 0 is the latest 0.x release.
+    image: ${ORNAMENT_KEEPER_IMAGE:-tshea113/ornament-keeper:0}
     restart: unless-stopped
     environment:
       ConnectionStrings__Default: Host=db;Database=ornament_keeper;Username=ornament_keeper;Password=${POSTGRES_PASSWORD:?copy .env.example to .env first}

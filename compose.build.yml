@@ -1,0 +1,4 @@
+# Builds the app from this source instead of using the published image. See the README.
+services:
+  app:
+    build: .
