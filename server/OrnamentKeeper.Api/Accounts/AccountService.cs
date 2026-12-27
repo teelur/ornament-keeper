@@ -1,33 +1,40 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using OrnamentKeeper.Api.Data;
+using OrnamentKeeper.Api.Photos;
 
 namespace OrnamentKeeper.Api.Accounts;
 
-public class AccountService(UserManager<AppUser> userManager)
+public class AccountService(
+    UserManager<AppUser> userManager,
+    AppDbContext db,
+    IPhotoStorage photos,
+    ILogger<AccountService> logger
+)
 {
     /// <summary>Creates an account with its own empty collection.</summary>
-    public Task<IdentityResult> CreateAsync(string email, string password) =>
+    public Task<IdentityResult> CreateAsync(string email, string password, bool isAdmin = false) =>
         userManager.CreateAsync(
             new AppUser
             {
                 UserName = email,
                 Email = email,
+                IsAdmin = isAdmin,
                 Collection = new Collection(),
             },
             password
         );
 
     /// <summary>Sets a new password, unlocks the account, and ends its existing sessions.</summary>
-    public async Task<IdentityResult> ResetPasswordAsync(string email, string password)
-    {
-        var user = await userManager.FindByEmailAsync(email);
-        if (user is null)
-        {
-            return IdentityResult.Failed(
+    public async Task<IdentityResult> ResetPasswordAsync(string email, string password) =>
+        await userManager.FindByEmailAsync(email) is { } user
+            ? await ResetPasswordAsync(user, password)
+            : IdentityResult.Failed(
                 new IdentityError { Description = $"No account uses '{email}'." }
             );
-        }
 
+    public async Task<IdentityResult> ResetPasswordAsync(AppUser user, string password)
+    {
         var token = await userManager.GeneratePasswordResetTokenAsync(user);
         var result = await userManager.ResetPasswordAsync(user, token, password);
         if (!result.Succeeded)
@@ -37,5 +44,44 @@ public class AccountService(UserManager<AppUser> userManager)
 
         await userManager.ResetAccessFailedCountAsync(user);
         return await userManager.SetLockoutEndDateAsync(user, null);
+    }
+
+    /// <summary>
+    /// Deletes an account and its collection, with every ornament and photo. A collection that
+    /// someone else also uses stays.
+    /// </summary>
+    /// <returns>Whether the account existed.</returns>
+    public async Task<bool> DeleteAsync(Guid userId)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var collectionId = await db
+            .Users.Where(user => user.Id == userId)
+            .Select(user => user.CollectionId)
+            .SingleOrDefaultAsync();
+        if (await db.Users.Where(user => user.Id == userId).ExecuteDeleteAsync() == 0)
+        {
+            return false;
+        }
+
+        List<Guid?> photoIds = [];
+        if (!await db.Users.AnyAsync(user => user.CollectionId == collectionId))
+        {
+            var ornaments = db.Ornaments.Where(ornament => ornament.CollectionId == collectionId);
+            photoIds = await ornaments
+                .Where(ornament => ornament.PhotoId != null)
+                .Select(ornament => ornament.PhotoId)
+                .ToListAsync();
+            await ornaments.ExecuteDeleteAsync();
+            await db.Series.Where(s => s.CollectionId == collectionId).ExecuteDeleteAsync();
+            await db.Collections.Where(c => c.Id == collectionId).ExecuteDeleteAsync();
+        }
+        await transaction.CommitAsync();
+
+        // Only once the deletion is certain, since files cannot be brought back.
+        foreach (var photoId in photoIds)
+        {
+            photos.TryDelete(photoId, logger);
+        }
+        return true;
     }
 }

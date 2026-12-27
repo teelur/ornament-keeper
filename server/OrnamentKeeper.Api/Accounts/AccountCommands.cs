@@ -6,9 +6,10 @@ namespace OrnamentKeeper.Api.Accounts;
 public static class AccountCommands
 {
     private const string Create = "create-account";
+    private const string CreateAdmin = "create-admin";
     private const string Reset = "reset-password";
 
-    public static bool IsCommand(string[] args) => args is [Create or Reset, ..];
+    public static bool IsCommand(string[] args) => args is [Create or CreateAdmin or Reset, ..];
 
     /// <returns>The process exit code.</returns>
     public static async Task<int> RunAsync(
@@ -34,9 +35,9 @@ public static class AccountCommands
         await using var scope = services.CreateAsyncScope();
         var accounts = scope.ServiceProvider.GetRequiredService<AccountService>();
         IdentityResult result =
-            command == Create
-                ? await accounts.CreateAsync(email, password)
-                : await accounts.ResetPasswordAsync(email, password);
+            command == Reset
+                ? await accounts.ResetPasswordAsync(email, password)
+                : await accounts.CreateAsync(email, password, isAdmin: command == CreateAdmin);
 
         if (!result.Succeeded)
         {
@@ -48,7 +49,12 @@ public static class AccountCommands
         }
 
         await output.WriteLineAsync(
-            command == Create ? $"Created an account for {email}." : $"Reset the password for {email}."
+            command switch
+            {
+                Create => $"Created an account for {email}.",
+                CreateAdmin => $"Created an admin account for {email}.",
+                _ => $"Reset the password for {email}.",
+            }
         );
         return 0;
     }

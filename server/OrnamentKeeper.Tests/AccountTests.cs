@@ -64,8 +64,8 @@ public class AccountTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.NoContent, (await SignIn(client, email)).StatusCode);
 
-        var me = await client.GetFromJsonAsync<Dictionary<string, string>>("/api/auth/me");
-        Assert.Equal(email, me!["email"]);
+        var me = await client.GetFromJsonAsync<Dictionary<string, object>>("/api/auth/me");
+        Assert.Equal(email, me!["email"].ToString());
     }
 
     [Fact]

@@ -56,6 +56,7 @@ app.UseAuthorization();
 // Everything in the API needs a signed-in user unless it says otherwise.
 var api = app.MapGroup("/api").RequireAuthorization();
 api.MapAuthEndpoints();
+api.MapUserEndpoints();
 api.MapOrnamentEndpoints();
 api.MapSeriesEndpoints();
 api.MapPhotoEndpoints();

@@ -8,7 +8,7 @@ public static class AuthEndpoints
 {
     private record SignInRequest(string? Email, string? Password);
 
-    private record CurrentUser(string Email);
+    private record CurrentUser(string Email, bool IsAdmin);
 
     public static void MapAuthEndpoints(this IEndpointRouteBuilder api)
     {
@@ -25,7 +25,13 @@ public static class AuthEndpoints
             }
         );
 
-        auth.MapGet("/me", (ClaimsPrincipal user) => new CurrentUser(user.Identity!.Name!));
+        auth.MapGet(
+            "/me",
+            async (ClaimsPrincipal principal, UserManager<AppUser> userManager) =>
+                await userManager.GetUserAsync(principal) is { } user
+                    ? Results.Ok(new CurrentUser(user.Email!, user.IsAdmin))
+                    : Results.Unauthorized()
+        );
     }
 
     private static async Task<IResult> SignInAsync(
