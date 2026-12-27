@@ -56,6 +56,9 @@ with the real path. The user needs permission to run Docker.
 30 3 * * * /path/to/ornament-keeper/deploy/backup.sh > /path/to/ornament-keeper/backup/last-run.log 2>&1
 ```
 
+The site pauses for a moment during a backup. The first one takes longest, since it
+uploads every photo.
+
 Backups are kept for 7 days, 5 weeks and 12 months. Set `BACKUP_PING_URL` to
 hear about a missed one. Without it, a failing backup goes unnoticed.
 
@@ -127,12 +130,15 @@ deploy/backup.sh && git pull && docker compose up -d --build && docker compose r
 
 ## Recover from a disaster
 
-On a new server, do steps 1 and 2 with the same `.env`, skip step 3's `init`, and
-then:
+On a new server, do steps 1 and 2 with the same `.env`. Then restore, before
+anything else. A backup made now would be of the empty site, and become the latest.
 
 ```bash
 deploy/restore.sh
 ```
+
+Check that everything is there. Then do step 3 without `init`, so that the new
+server makes backups every night too.
 
 To pick an older backup, list them and pass the ID to `deploy/restore.sh`:
 

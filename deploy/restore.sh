@@ -16,6 +16,11 @@ read -r -p "Type the name '$project' to continue: " answer
 [[ -n $project && $answer == "$project" ]] || { echo "Nothing was changed."; exit 1; }
 
 restic() { docker compose run --rm -T backup "$@"; }
+
+# "latest" could become another backup halfway through, so look up which one it is now.
+snapshot=$(restic snapshots --json "$snapshot" | grep -oE '"id":"[0-9a-f]{64}"' | tail -n 1 | cut -d '"' -f 4)
+echo "Using backup ${snapshot:0:8}."
+
 mkdir -p backup
 dump=backup/restore.dump
 trap 'rm -f "$dump"' EXIT
