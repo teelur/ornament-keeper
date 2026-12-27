@@ -26,6 +26,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             .HasForeignKey(user => user.CollectionId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.Entity<AppUser>().Property(user => user.PasswordLinkHash).HasMaxLength(64);
+        builder.Entity<AppUser>().HasIndex(user => user.PasswordLinkHash).IsUnique();
+
         builder.Entity<Series>(series =>
         {
             series.HasOne<Collection>().WithMany().HasForeignKey(s => s.CollectionId);

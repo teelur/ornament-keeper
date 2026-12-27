@@ -12,18 +12,23 @@ public class AccountService(
     ILogger<AccountService> logger
 )
 {
-    /// <summary>Creates an account with its own empty collection.</summary>
-    public Task<IdentityResult> CreateAsync(string email, string password, bool isAdmin = false) =>
-        userManager.CreateAsync(
-            new AppUser
-            {
-                UserName = email,
-                Email = email,
-                IsAdmin = isAdmin,
-                Collection = new Collection(),
-            },
-            password
-        );
+    /// <summary>
+    /// Creates an account with its own empty collection. Without a password, nobody can sign in to it
+    /// until they choose one through a link.
+    /// </summary>
+    public Task<IdentityResult> CreateAsync(string email, string? password, bool isAdmin = false)
+    {
+        var user = new AppUser
+        {
+            UserName = email,
+            Email = email,
+            IsAdmin = isAdmin,
+            Collection = new Collection(),
+        };
+        return password is null
+            ? userManager.CreateAsync(user)
+            : userManager.CreateAsync(user, password);
+    }
 
     /// <summary>Sets a new password, unlocks the account, and ends its existing sessions.</summary>
     public async Task<IdentityResult> ResetPasswordAsync(string email, string password) =>

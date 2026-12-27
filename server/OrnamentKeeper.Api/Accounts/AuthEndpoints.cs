@@ -8,6 +8,12 @@ public static class AuthEndpoints
 {
     private record SignInRequest(string? Email, string? Password);
 
+    private record LinkRequest(string? Token);
+
+    private record SetPasswordRequest(string? Token, string? Password);
+
+    private record LinkResponse(string Email);
+
     private record CurrentUser(string Email, bool IsAdmin);
 
     public static void MapAuthEndpoints(this IEndpointRouteBuilder api)
@@ -15,6 +21,9 @@ public static class AuthEndpoints
         var auth = api.MapGroup("/auth");
 
         auth.MapPost("/sign-in", SignInAsync).AllowAnonymous();
+        // A POST, so the secret in the link stays out of addresses and logs.
+        auth.MapPost("/password-link", CheckLinkAsync).AllowAnonymous();
+        auth.MapPost("/set-password", SetPasswordAsync).AllowAnonymous();
 
         auth.MapPost(
             "/sign-out",
@@ -53,7 +62,7 @@ public static class AuthEndpoints
         }
 
         var user = await signInManager.UserManager.FindByEmailAsync(request.Email.Trim());
-        if (user is null)
+        if (user?.PasswordHash is null)
         {
             // Take about as long as checking a real password would.
             passwordHasher.HashPassword(new AppUser(), request.Password);
@@ -68,4 +77,41 @@ public static class AuthEndpoints
         );
         return result.Succeeded ? Results.NoContent() : failure;
     }
+
+    /// <summary>Says whose link it is, without using it up.</summary>
+    private static async Task<IResult> CheckLinkAsync(LinkRequest request, PasswordLinks links) =>
+        await links.FindUserAsync(request.Token) is { } user
+            ? Results.Ok(new LinkResponse(user.Email!))
+            : DeadLink();
+
+    /// <summary>Sets a password through a link, and signs in.</summary>
+    private static async Task<IResult> SetPasswordAsync(
+        SetPasswordRequest request,
+        PasswordLinks links,
+        SignInManager<AppUser> signInManager
+    )
+    {
+        if (await links.FindUserAsync(request.Token) is not { } user)
+        {
+            return DeadLink();
+        }
+        var result = await links.UseAsync(user, request.Password ?? "");
+        if (result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure)))
+        {
+            return DeadLink(); // Used or replaced a moment ago.
+        }
+        if (!result.Succeeded)
+        {
+            return result.ToProblem();
+        }
+        await signInManager.SignInAsync(user, isPersistent: true);
+        return Results.NoContent();
+    }
+
+    private static IResult DeadLink() =>
+        Results.Problem(
+            "This link has expired, was already used, or was replaced by a newer one. "
+                + "Ask for a new link.",
+            statusCode: StatusCodes.Status410Gone
+        );
 }

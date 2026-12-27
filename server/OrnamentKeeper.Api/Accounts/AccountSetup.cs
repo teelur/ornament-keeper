@@ -69,5 +69,6 @@ public static class AccountSetup
         });
 
         services.AddScoped<AccountService>();
+        services.AddScoped<PasswordLinks>();
     }
 }

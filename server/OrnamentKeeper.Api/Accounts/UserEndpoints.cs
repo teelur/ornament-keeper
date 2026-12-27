@@ -13,18 +13,18 @@ public static class UserEndpoints
 {
     private const int EmailMaxLength = 256;
 
-    private record NewUser(string? Email, string? Password);
+    private record NewUser(string? Email);
 
-    private record NewPassword(string? Password);
+    private record NewLink(string Token);
 
-    private record UserResponse(Guid Id, string Email, bool IsAdmin, int OrnamentCount);
+    private record UserResponse(Guid Id, string Email, bool IsAdmin, bool HasPassword, int OrnamentCount);
 
     public static void MapUserEndpoints(this IEndpointRouteBuilder api)
     {
         var users = api.MapGroup("/users").AddEndpointFilter(RequireAdminAsync);
         users.MapGet("/", ListAsync);
         users.MapPost("/", AddAsync);
-        users.MapPut("/{id:guid}/password", ResetPasswordAsync);
+        users.MapPost("/{id:guid}/password-link", CreateLinkAsync);
         users.MapDelete("/{id:guid}", DeleteAsync);
     }
 
@@ -51,35 +51,37 @@ public static class UserEndpoints
                 user.Id,
                 user.Email!,
                 user.IsAdmin,
+                user.PasswordHash != null,
                 db.Ornaments.Count(ornament => ornament.CollectionId == user.CollectionId)
             ))
             .ToListAsync();
 
-    private static async Task<IResult> AddAsync(NewUser input, AccountService accounts)
+    private static async Task<IResult> AddAsync(
+        NewUser input,
+        AccountService accounts,
+        UserManager<AppUser> userManager,
+        PasswordLinks links
+    )
     {
         var email = OrnamentInput.Clean(input.Email) ?? "";
         if (email.Length > EmailMaxLength)
         {
-            return Problem("email", $"Use {EmailMaxLength} characters or fewer.");
+            return AccountProblems.ForField("email", $"Use {EmailMaxLength} characters or fewer.");
         }
-        var result = await accounts.CreateAsync(email, input.Password ?? "");
-        return result.Succeeded ? Results.NoContent() : Problem(result);
+        var result = await accounts.CreateAsync(email, password: null);
+        if (!result.Succeeded)
+        {
+            return result.ToProblem();
+        }
+        var user = await userManager.FindByEmailAsync(email);
+        return await CreateLinkAsync(user!.Id, links);
     }
 
-    private static async Task<IResult> ResetPasswordAsync(
-        Guid id,
-        NewPassword input,
-        UserManager<AppUser> userManager,
-        AccountService accounts
-    )
-    {
-        if (await userManager.FindByIdAsync(id.ToString()) is not { } user)
-        {
-            return Results.NotFound();
-        }
-        var result = await accounts.ResetPasswordAsync(user, input.Password ?? "");
-        return result.Succeeded ? Results.NoContent() : Problem(result);
-    }
+    /// <summary>The current password keeps working until the link is used.</summary>
+    private static async Task<IResult> CreateLinkAsync(Guid id, PasswordLinks links) =>
+        await links.CreateAsync(id) is { } token
+            ? Results.Ok(new NewLink(token))
+            : Results.NotFound();
 
     private static async Task<IResult> DeleteAsync(
         Guid id,
@@ -94,30 +96,4 @@ public static class UserEndpoints
         }
         return await accounts.DeleteAsync(id) ? Results.NoContent() : Results.NotFound();
     }
-
-    private static IResult Problem(IdentityResult result)
-    {
-        var error = result.Errors.First();
-        return error.Code switch
-        {
-            nameof(IdentityErrorDescriber.DuplicateEmail)
-            or nameof(IdentityErrorDescriber.DuplicateUserName) => Problem(
-                "email",
-                "This email already has an account."
-            ),
-            nameof(IdentityErrorDescriber.InvalidEmail)
-            or nameof(IdentityErrorDescriber.InvalidUserName) => Problem(
-                "email",
-                "Enter a valid email address."
-            ),
-            nameof(IdentityErrorDescriber.PasswordTooShort) => Problem(
-                "password",
-                "Use at least 12 characters."
-            ),
-            _ => Problem("password", error.Description),
-        };
-    }
-
-    private static IResult Problem(string field, string message) =>
-        Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
 }

@@ -12,7 +12,7 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
     private const string Password = "paper snowflake lane";
     private const string NewPassword = "wooden sleigh bells";
 
-    private record UserRow(Guid Id, string Email, bool IsAdmin, int OrnamentCount);
+    private record UserRow(Guid Id, string Email, bool IsAdmin, bool HasPassword, int OrnamentCount);
 
     private record Me(string Email, bool IsAdmin);
 
@@ -21,13 +21,34 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
     private static async Task<UserRow> Find(HttpClient admin, string email) =>
         (await admin.GetFromJsonAsync<List<UserRow>>("/api/users"))!.Single(u => u.Email == email);
 
-    private static async Task<UserRow> Add(HttpClient admin)
+    private async Task<UserRow> Add(HttpClient admin)
     {
         var email = NewEmail();
-        var response = await admin.PostAsJsonAsync("/api/users", new { email, password = Password });
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var response = await admin.PostAsJsonAsync("/api/users", new { email });
+        Assert.Equal(HttpStatusCode.NoContent, (await SetPassword(await Token(response), Password)).StatusCode);
         return await Find(admin, email);
     }
+
+    private record Link(string Token);
+
+    private static async Task<string> Token(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<Link>())!.Token;
+    }
+
+    private static async Task<string> NewLink(HttpClient admin, Guid userId) =>
+        await Token(await admin.PostAsync($"/api/users/{userId}/password-link", null));
+
+    private HttpClient NewClient()
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add(ForgedRequestProtection.HeaderName, "1");
+        return client;
+    }
+
+    private Task<HttpResponseMessage> SetPassword(string? token, string? password) =>
+        NewClient().PostAsJsonAsync("/api/auth/set-password", new { token, password });
 
     private async Task<(HttpClient, HttpStatusCode)> SignIn(string email, string password)
     {
@@ -68,8 +89,8 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
             HttpResponseMessage[] responses =
             [
                 await client.GetAsync("/api/users"),
-                await client.PostAsJsonAsync("/api/users", new { email = NewEmail(), password = Password }),
-                await client.PutAsJsonAsync($"/api/users/{target.Id}/password", new { password = NewPassword }),
+                await client.PostAsJsonAsync("/api/users", new { email = NewEmail() }),
+                await client.PostAsync($"/api/users/{target.Id}/password-link", null),
                 await client.DeleteAsync($"/api/users/{target.Id}"),
             ];
             Assert.All(responses, response => Assert.Equal(expected, response.StatusCode));
@@ -82,23 +103,101 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var admin = await factory.CreateSignedInClientAsync(isAdmin: true);
         var email = NewEmail();
-        await admin.PostAsJsonAsync("/api/users", new { email, password = Password, isAdmin = true });
+        await admin.PostAsJsonAsync("/api/users", new { email, isAdmin = true });
         Assert.False((await Find(admin, email)).IsAdmin);
     }
 
     [Fact]
-    public async Task Resetting_a_password_replaces_it_and_ends_sessions()
+    public async Task A_new_user_can_only_sign_in_after_choosing_a_password()
+    {
+        var admin = await factory.CreateSignedInClientAsync(isAdmin: true);
+        var email = NewEmail();
+        var token = await Token(await admin.PostAsJsonAsync("/api/users", new { email }));
+        Assert.False((await Find(admin, email)).HasPassword);
+        foreach (var guess in new[] { "", Password, token })
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await SignIn(email, guess)).Item2);
+        }
+
+        var client = NewClient();
+        var check = await client.PostAsJsonAsync("/api/auth/password-link", new { token });
+        Assert.Contains(email, await check.Content.ReadAsStringAsync());
+        await client.PostAsJsonAsync("/api/auth/set-password", new { token, password = Password });
+
+        Assert.Equal(email, (await client.GetFromJsonAsync<Me>("/api/auth/me"))!.Email);
+        Assert.True((await Find(admin, email)).HasPassword);
+        Assert.Equal(HttpStatusCode.NoContent, (await SignIn(email, Password)).Item2);
+    }
+
+    [Fact]
+    public async Task A_link_replaces_the_password_ends_sessions_and_unlocks()
     {
         var admin = await factory.CreateSignedInClientAsync(isAdmin: true);
         var user = await Add(admin);
-        var (client, _) = await SignIn(user.Email, Password);
+        var (session, _) = await SignIn(user.Email, Password);
+        var token = await NewLink(admin, user.Id);
+        Assert.Equal(HttpStatusCode.OK, (await session.GetAsync("/api/auth/me")).StatusCode);
+        for (var i = 0; i < 5; i++)
+        {
+            await SignIn(user.Email, "not the password");
+        }
 
-        var response = await admin.PutAsJsonAsync($"/api/users/{user.Id}/password", new { password = NewPassword });
+        await SetPassword(token, NewPassword);
 
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await session.GetAsync("/api/auth/me")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await SignIn(user.Email, Password)).Item2);
         Assert.Equal(HttpStatusCode.NoContent, (await SignIn(user.Email, NewPassword)).Item2);
+    }
+
+    [Fact]
+    public async Task Links_work_once_and_a_refused_password_does_not_use_them_up()
+    {
+        var admin = await factory.CreateSignedInClientAsync(isAdmin: true);
+        var user = await Add(admin);
+        var token = await NewLink(admin, user.Id);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await SetPassword(token, "too short")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SetPassword(token, NewPassword)).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await SetPassword(token, Password)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SignIn(user.Email, NewPassword)).Item2);
+    }
+
+    [Fact]
+    public async Task Using_a_link_many_times_at_once_works_only_once()
+    {
+        var admin = await factory.CreateSignedInClientAsync(isAdmin: true);
+        var token = await NewLink(admin, (await Add(admin)).Id);
+        var responses = await Task.WhenAll(
+            Enumerable.Range(0, 8).Select(i => SetPassword(token, $"{NewPassword} {i}"))
+        );
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.NoContent);
+        Assert.Equal(7, responses.Count(response => response.StatusCode == HttpStatusCode.Gone));
+    }
+
+    [Fact]
+    public async Task Replaced_expired_and_made_up_links_do_nothing()
+    {
+        var admin = await factory.CreateSignedInClientAsync(isAdmin: true);
+        var user = await Add(admin);
+        var replaced = await NewLink(admin, user.Id);
+        var expired = await NewLink(admin, user.Id);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var stored = await db.Users.SingleAsync(u => u.Id == user.Id);
+            Assert.DoesNotContain(expired, stored.PasswordLinkHash!);
+            Assert.InRange(stored.PasswordLinkExpiresAt!.Value - DateTimeOffset.UtcNow, TimeSpan.FromDays(6.9), TimeSpan.FromDays(7));
+            stored.PasswordLinkExpiresAt = DateTimeOffset.UtcNow.AddSeconds(-1);
+            await db.SaveChangesAsync();
+        }
+
+        foreach (var token in new[] { replaced, expired, "made up", "", null })
+        {
+            var check = await NewClient().PostAsJsonAsync("/api/auth/password-link", new { token });
+            Assert.Equal(HttpStatusCode.Gone, check.StatusCode);
+            Assert.Equal(HttpStatusCode.Gone, (await SetPassword(token, NewPassword)).StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.NoContent, (await SignIn(user.Email, Password)).Item2);
     }
 
     [Fact]
@@ -149,17 +248,23 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var admin = await factory.CreateSignedInClientAsync(isAdmin: true);
         var taken = (await Add(admin)).Email.ToUpperInvariant();
-        foreach (var (email, password, field, message) in new[]
+        foreach (var (email, message) in new[]
             {
-                (taken, Password, "email", "This email already has an account."),
-                ("not an email", Password, "email", "Enter a valid email address."),
-                ("", Password, "email", "Enter a valid email address."),
-                (new string('a', 300) + "@example.com", Password, "email", "Use 256 characters or fewer."),
-                (NewEmail(), "too short", "password", "Use at least 12 characters."),
-                (NewEmail(), null, "password", "Use at least 12 characters."),
+                (taken, "This email already has an account."),
+                ("not an email", "Enter a valid email address."),
+                ("", "Enter a valid email address."),
+                (new string('a', 300) + "@example.com", "Use 256 characters or fewer."),
             })
         {
-            var response = await admin.PostAsJsonAsync("/api/users", new { email, password });
+            await AssertProblem(await admin.PostAsJsonAsync("/api/users", new { email }), "email", message);
+        }
+
+        var token = await Token(await admin.PostAsJsonAsync("/api/users", new { email = NewEmail() }));
+        await AssertProblem(await SetPassword(token, "too short"), "password", "Use at least 12 characters.");
+        await AssertProblem(await SetPassword(token, null), "password", "Use at least 12 characters.");
+
+        static async Task AssertProblem(HttpResponseMessage response, string field, string message)
+        {
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
             var problem = await response.Content.ReadFromJsonAsync<Problem>();
             Assert.Equal([message], problem!.Errors[field]);

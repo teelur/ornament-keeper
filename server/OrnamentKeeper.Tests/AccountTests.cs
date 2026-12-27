@@ -126,7 +126,7 @@ public class AccountTests(ApiFactory factory) : IClassFixture<ApiFactory>
             .Order(StringComparer.Ordinal);
 
         Assert.Equal(
-            ["api/auth/sign-in", "api/health", "api/{**path}", "{*path:nonfile}"],
+            ["api/auth/password-link", "api/auth/set-password", "api/auth/sign-in", "api/health", "api/{**path}", "{*path:nonfile}"],
             open
         );
     }
