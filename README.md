@@ -12,7 +12,13 @@ Needs Docker.
 
 ```bash
 cp .env.example .env
-docker compose up --build
+docker compose up -d
+```
+
+To build the app from this source instead of using the published image:
+
+```bash
+docker compose -f compose.yml -f compose.build.yml up --build -d
 ```
 
 Then open http://localhost:8080. Safari may refuse to sign in without HTTPS, so on a
@@ -45,7 +51,7 @@ This opens the app to every device on your Wi-Fi, without HTTPS. Use it only on
 a network you trust, with a test account whose password you use nowhere else.
 
 ```bash
-docker compose -f compose.yml -f compose.phone.yml up --build -d
+docker compose -f compose.yml -f compose.phone.yml up -d
 ```
 
 Find your Mac's address, then open `http://<address>:8081` on the phone:
@@ -118,6 +124,6 @@ version tags but not `latest`.
 
 One-time setup in the GitHub repository:
 
-- Settings → Secrets and variables → Actions → Variables: add `DOCKERHUB_USERNAME`.
+- Settings → Secrets and variables → Actions → Secrets: add `DOCKERHUB_USERNAME`, your Docker Hub username.
 - Settings → Secrets and variables → Actions → Secrets: add `DOCKERHUB_TOKEN`, a Docker Hub
   access token with Read & Write scope.
