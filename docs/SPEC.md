@@ -23,8 +23,11 @@ using the site.
 - Sign in with email and password, and stay signed in on her own phone.
 - Sign out.
 - No public sign-up. Tyler has an admin account with a Users page, for adding
-  accounts, resetting forgotten passwords, and removing accounts with their
-  collections. No email service is needed yet.
+  accounts, helping with forgotten passwords, and removing accounts with their
+  collections.
+- People choose their own password through a one-time link, which Tyler sends
+  them. It works for 7 days, and a new link cancels the old one. No email
+  service is needed yet, and one could send the same links later.
 - Admins see how many ornaments someone has, but not which ones. The first admin
   is created with a command, and other accounts made on the page are not admins.
 - Passwords have at least 12 characters, with no rules about symbols, and are
@@ -242,13 +245,20 @@ one person, but these choices are cheap now and costly to change later:
 - **IDs are random (UUIDs).** Links reveal nothing about other records.
 - **Photos go through a storage interface.** Photo requests are checked for
   access, and files are never served from a public folder.
+- **People set their own passwords.** Public sign-up and password reset by email
+  can use the same one-time links.
 - **Nothing is hard-coded for Mom.** Settings come from configuration.
 
 Not built until there is demand: public sign-up, email, billing, plans, and
 scaling beyond one server.
 
+Before her friends join: two-step sign-in for admins, and a 30-day grace period
+when removing someone.
+
 Settle before opening it to the public:
 
+- **Accounts.** Confirmed email addresses, limits on repeated sign-up and sign-in
+  attempts, and a record of what admins do.
 - **License.** The repo is AGPL-3.0, so others may run and sell their own copies
   if they share their source. Decide on this before accepting outside code,
   since changing the license later would need each contributor's agreement.

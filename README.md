@@ -28,8 +28,9 @@ words work well.
 docker compose exec app dotnet OrnamentKeeper.Api.dll create-admin <email>
 ```
 
-Then sign in and open **Users** to add people, reset passwords, or remove
-accounts. If you forget your own password, reset it from the command line:
+Then sign in and open **Users** to add or remove people. Each person chooses
+their own password through a one-time link that you send them, and a forgotten
+password works the same way. If you forget your own password, reset it from the command line:
 
 ```bash
 docker compose exec app dotnet OrnamentKeeper.Api.dll reset-password <email>

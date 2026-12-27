@@ -90,7 +90,8 @@ First create an admin account for yourself. It asks for a password.
 docker compose exec app dotnet OrnamentKeeper.Api.dll create-admin <email>
 ```
 
-Sign in, open **Users**, and add an account for her.
+Sign in, open **Users**, and add an account for her. Ignore the link for now:
+you can load her list first, and make a new link when it is ready.
 
 Turn the note into a CSV file with this first line. Only `name` is required, and
 other columns can be left out. Put anything unclear in `notes`.
@@ -114,6 +115,9 @@ it is right, save it. This needs an empty collection, so it cannot load twice.
 ```bash
 docker compose exec -T app dotnet OrnamentKeeper.Api.dll import-ornaments <email> --save < import/list.csv
 ```
+
+Last, choose **New link** next to her account, and send it to her. She picks her
+own password, and lands in her collection.
 
 ## Update the site
 
