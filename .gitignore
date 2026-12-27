@@ -55,3 +55,15 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Photos uploaded during development
+server/OrnamentKeeper.Api/dev-uploads/
+
+# Database copies made by deploy/backup.sh, and private lists to import
+/backup/
+/import/
+
+# Node and Yarn
+.yarn/
+node_modules/
+dist/

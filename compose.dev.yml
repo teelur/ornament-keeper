@@ -1,0 +1,5 @@
+# Lets an API running outside Docker reach the database. See the README.
+services:
+  db:
+    ports:
+      - "127.0.0.1:5433:5432"

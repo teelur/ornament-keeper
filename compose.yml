@@ -1,0 +1,36 @@
+name: ornament-keeper
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__Default: Host=db;Database=ornament_keeper;Username=ornament_keeper;Password=${POSTGRES_PASSWORD:?copy .env.example to .env first}
+    volumes:
+      - photos:/photos
+    ports:
+      # Only reachable from this machine. A reverse proxy makes it public.
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ornament_keeper
+      POSTGRES_USER: ornament_keeper
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env first}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # -h checks TCP, which only opens once first-time setup has finished.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ornament_keeper"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  photos:
+  db-data:
