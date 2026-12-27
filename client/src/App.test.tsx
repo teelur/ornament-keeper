@@ -1,0 +1,342 @@
+import { notifications } from "@mantine/notifications";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, test } from "vitest";
+import { App } from "./App";
+import { fakeApi } from "./fake-api";
+import { createQueryClient } from "./queries";
+import { createAppRouter } from "./routes";
+
+const user = userEvent.setup();
+
+function open(path = "/") {
+  window.history.replaceState(null, "", path);
+  render(<App queryClient={createQueryClient()} router={createAppRouter()} />);
+}
+
+const field = (label: string | RegExp) => screen.findByRole("textbox", { name: label });
+const press = async (name: string) => user.click(await screen.findByRole("button", { name }));
+const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
+
+const dogHouse = { name: "Home Is Where the Dog Is", itemNumber: "1HGO3590" };
+const frosty = {
+  name: "Frosty Friends 2026", year: 2026, series: { id: "series-0", name: "Frosty Friends" }, numberInSeries: 47,
+  isSpecialEdition: true, editionName: "Repaint",
+};
+
+beforeEach(() => notifications.clean());
+
+describe("signing in", () => {
+  test("shows the collection after the right password", async () => {
+    fakeApi({ signedIn: false, ornaments: [dogHouse] });
+    open();
+    await user.type(await field("Email"), "mom@example.com");
+    await user.type(screen.getByLabelText("Password"), "right password");
+    await press("Sign in");
+    expect(await screen.findByText(dogHouse.name)).toBeInTheDocument();
+  });
+
+  test("explains a wrong password and keeps the email", async () => {
+    fakeApi({ signedIn: false });
+    open();
+    await user.type(await field("Email"), "mom@example.com");
+    await user.type(screen.getByLabelText("Password"), "wrong password");
+    await press("Sign in");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The email or password is wrong.");
+    expect(await field("Email")).toHaveValue("mom@example.com");
+    expect(screen.getByLabelText("Password")).toHaveValue("");
+  });
+
+  test("signing out hides the collection", async () => {
+    fakeApi({ ornaments: [dogHouse] });
+    open();
+    await screen.findByText(dogHouse.name);
+    await press("Sign out");
+    expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+    expect(screen.queryByText(dogHouse.name)).not.toBeInTheDocument();
+  });
+
+  test("keeps what was typed when the session ends", async () => {
+    const api = fakeApi();
+    open("/add");
+    await user.type(await field(/^Name/), "Lamplight Library");
+    api.signedIn = false;
+    await press("Save");
+
+    const dialog = await screen.findByRole("dialog", { name: "Sign in again" });
+    expect(within(dialog).getByRole("textbox", { name: "Email" })).toHaveValue("mom@example.com");
+    await user.type(within(dialog).getByLabelText("Password"), "right password");
+    await user.click(within(dialog).getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await field(/^Name/)).toHaveValue("Lamplight Library");
+    await press("Save");
+    await heading("My ornaments");
+    expect(api.ornaments[0]).toMatchObject({ name: "Lamplight Library" });
+  });
+});
+
+describe("adding", () => {
+  test("needs only a name", async () => {
+    const api = fakeApi();
+    open();
+    await user.click(await screen.findByRole("link", { name: "Add an ornament" }));
+    await press("Save");
+    expect(await screen.findByText("Enter a name.")).toBeInTheDocument();
+    expect(await field(/^Name/)).toHaveFocus();
+    expect(api.changes).toEqual([]);
+
+    await user.type(await field(/^Name/), "Best Dog Ever");
+    expect(screen.queryByText("Enter a name.")).not.toBeInTheDocument();
+    await press("Save");
+    await heading("My ornaments");
+    expect(await screen.findByRole("link", { name: /Best Dog Ever/ })).toBeInTheDocument();
+    expect(api.changes).toHaveLength(1);
+    expect(api.changes[0]!.headers).toHaveProperty("X-Ornament-Keeper");
+    expect(api.changes[0]!.body).toMatchObject({ year: null, seriesId: null, isSpecialEdition: false });
+  });
+
+  test("saves a special edition in an existing series, whatever the capitals", async () => {
+    const api = fakeApi({ series: ["Frosty Friends"] });
+    open("/add");
+    await user.type(await field(/^Name/), "Frosty Friends 2026");
+    await user.type(await field("Year"), "2026");
+    expect(screen.queryByLabelText("Special edition")).not.toBeInTheDocument();
+
+    await user.type(screen.getByRole("combobox", { name: "Series" }), "frosty friend");
+    expect(screen.getByText("“frosty friend” will be a new series.")).toBeInTheDocument();
+    await user.type(screen.getByRole("combobox", { name: "Series" }), "s");
+    expect(screen.queryByText(/will be a new series/)).not.toBeInTheDocument();
+
+    await user.type(await field("Number in series"), "47");
+    await user.click(screen.getByLabelText("Special edition"));
+    await user.type(await field("Edition name"), "Repaint");
+    await press("Save");
+    await heading("My ornaments");
+    expect(api.series).toHaveLength(1);
+    expect(api.ornaments[0]).toMatchObject(frosty);
+  });
+
+  test("offers a clean form for the next one", async () => {
+    const api = fakeApi();
+    open("/add");
+    await user.type(await field(/^Name/), "First");
+    await user.type(await field("Year"), "2024");
+    await press("Save and add another");
+    await waitFor(() => expect(screen.getByLabelText("Year")).toHaveValue(""));
+    const name = await field(/^Name/);
+    expect(name).toHaveValue("");
+    expect(name).toHaveFocus();
+    await user.type(name, "Second");
+    await press("Save");
+    await heading("My ornaments");
+    expect(api.ornaments.map((ornament) => ornament.name)).toEqual(["Second", "First"]);
+  });
+
+  test("checks the year and the number", async () => {
+    const api = fakeApi();
+    open("/add");
+    await user.type(await field(/^Name/), "Typo");
+    await user.type(await field("Year"), "202");
+    await user.type(screen.getByRole("combobox", { name: "Series" }), "New Series");
+    await user.type(await field("Number in series"), "0");
+    await press("Save");
+    expect(await screen.findByText("Enter a four-digit year.")).toBeInTheDocument();
+    expect(screen.getByText("Enter a number of 1 or more.")).toBeInTheDocument();
+    expect(api.changes).toEqual([]);
+  });
+
+  test("shows a problem found by the API next to its field", async () => {
+    const api = fakeApi();
+    open("/add");
+    await user.type(await field(/^Name/), "Too much");
+    api.nextProblem = { status: 400, body: { errors: { itemNumber: ["Use 50 characters or fewer."] } } };
+    await press("Save");
+    expect(await screen.findByText("Use 50 characters or fewer.")).toBeInTheDocument();
+    expect(await field("Item number")).toHaveFocus();
+  });
+
+  test("keeps what was typed when the connection fails", async () => {
+    const api = fakeApi();
+    open("/add");
+    await user.type(await field(/^Name/), "Offline");
+    api.offline = true;
+    await press("Save");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Check your connection");
+    api.offline = false;
+    await press("Save");
+    await heading("My ornaments");
+    expect(api.ornaments).toHaveLength(1);
+  });
+
+  test("moves to the message when saving before another one fails", async () => {
+    const api = fakeApi();
+    open("/add");
+    await user.type(await field(/^Name/), "Rocking Horse");
+    api.offline = true;
+    await press("Save and add another");
+    const message = await screen.findByRole("alert");
+    expect(message.parentElement).toHaveFocus();
+    expect(await field(/^Name/)).toHaveValue("Rocking Horse");
+  });
+
+  test("asks before leaving with unsaved changes", async () => {
+    fakeApi();
+    open();
+    await user.click(await screen.findByRole("link", { name: "Add an ornament" }));
+    await user.type(await field(/^Name/), "Half done");
+    await press("‹ Back");
+    await press("Keep editing");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await field(/^Name/)).toHaveValue("Half done");
+    await press("‹ Back");
+    await press("Leave without saving");
+    await heading("My ornaments");
+  });
+});
+
+describe("the collection", () => {
+  const series = ["Frosty Friends"];
+  const standard = { ...frosty, name: "Frosty Friends 2025", year: 2025, isSpecialEdition: false, editionName: null };
+  const ornaments = [frosty, standard, dogHouse];
+  const cards = () => screen.queryAllByRole("listitem").map((card) => within(card).getByRole("link").textContent);
+  const showsOnly = (...names: string[]) =>
+    waitFor(() => {
+      expect(cards()).toHaveLength(names.length);
+      names.forEach((name, i) => expect(cards()[i]).toContain(name));
+    });
+  const choose = async (label: string, option: string) =>
+    user.selectOptions(await screen.findByRole("combobox", { name: label }), option);
+  const toggle = (name: string) => screen.findByRole("checkbox", { name });
+
+  test("filters combine, and reset together", async () => {
+    fakeApi({ ornaments, series });
+    open();
+    await showsOnly("Frosty Friends 2026", "Frosty Friends 2025", "Home Is Where the Dog Is");
+    expect(screen.getByText("3 ornaments")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reset filters" })).not.toBeInTheDocument();
+
+    await choose("Series", "Frosty Friends");
+    await showsOnly("Frosty Friends 2026", "Frosty Friends 2025");
+    await choose("Year", "2025");
+    await showsOnly("Frosty Friends 2025");
+    expect(screen.getByText("1 ornament matches")).toBeInTheDocument();
+    await user.click(await toggle("Special editions"));
+    expect(await screen.findByText("No ornaments match")).toBeInTheDocument();
+
+    await choose("Sort by", "Name, A to Z");
+    await press("Reset filters");
+    expect(await screen.findByText("3 ornaments")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Year" })).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveValue("name");
+  });
+
+  test("one-offs switches off the filters that never apply to them", async () => {
+    fakeApi({ ornaments, series });
+    open("/?seriesId=series-0&specialEditionsOnly=true");
+    await showsOnly("Frosty Friends 2026");
+    await user.click(await toggle("One-offs"));
+    await showsOnly("Home Is Where the Dog Is");
+    expect(await toggle("Special editions")).not.toBeChecked();
+    expect(screen.getByRole("combobox", { name: "Series" })).toHaveValue("");
+    await user.click(await toggle("Special editions"));
+    await showsOnly("Frosty Friends 2026");
+    expect(await toggle("One-offs")).not.toBeChecked();
+  });
+
+  test("searches once typing pauses, and keeps the search after viewing an ornament", async () => {
+    const api = fakeApi({ ornaments, series });
+    open();
+    await user.type(await field("Search"), "dog");
+    await showsOnly("Home Is Where the Dog Is");
+    expect(api.searches.map(({ search }) => search)).toEqual([undefined, "dog"]);
+
+    await user.click(screen.getByRole("link", { name: /Dog Is/ }));
+    await heading("Home Is Where the Dog Is");
+    await press("‹ Back");
+    expect(await field("Search")).toHaveValue("dog");
+    await showsOnly("Home Is Where the Dog Is");
+    await press("Clear search");
+    expect(await screen.findByText("3 ornaments")).toBeInTheDocument();
+  });
+
+  test("keeps the filters after deleting an ornament", async () => {
+    fakeApi({ ornaments, series });
+    open("/?seriesId=series-0");
+    await user.click(await screen.findByRole("link", { name: /Frosty Friends 2026/ }));
+    await press("Delete");
+    const dialog = await screen.findByRole("dialog", { name: "Delete this ornament?" });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await heading("My ornaments");
+    await showsOnly("Frosty Friends 2025");
+  });
+
+  test("loads the rest while scrolling", async () => {
+    const api = fakeApi({ ornaments: Array.from({ length: 200 }, (_, i) => ({ name: `Ornament ${i}` })) });
+    open();
+    expect(await screen.findByText("200 ornaments")).toBeInTheDocument();
+    expect(await screen.findByText("Ornament 199")).toBeInTheDocument();
+    expect(screen.getAllByText(/^Ornament \d+$/)).toHaveLength(200);
+    expect(api.searches.map(({ page }) => page)).toEqual(["1", "2", "3"]);
+  });
+
+  test("can try again when the connection fails", async () => {
+    const api = fakeApi({ ornaments, series });
+    open("/?year=1999");
+    await screen.findByText("No ornaments match");
+    api.offline = true;
+    await press("Reset filters");
+    const retry = await screen.findByRole("button", { name: "Try again" }, { timeout: 6000 });
+    api.offline = false;
+    await user.click(retry);
+    await showsOnly("Frosty Friends 2026", "Frosty Friends 2025", "Home Is Where the Dog Is");
+  }, 10_000);
+});
+
+describe("an ornament", () => {
+  test("shows its details", async () => {
+    fakeApi({ ornaments: [frosty] });
+    open();
+    await user.click(await screen.findByRole("link", { name: /Frosty Friends 2026/ }));
+    await heading("Frosty Friends 2026");
+    expect(screen.getByText("Repaint")).toBeInTheDocument();
+    expect(screen.getByText("47")).toBeInTheDocument();
+    expect(screen.queryByText("Item number")).not.toBeInTheDocument();
+  });
+
+  test("can become a one-off, which clears the series fields", async () => {
+    const api = fakeApi({ ornaments: [frosty], series: ["Frosty Friends"] });
+    open("/ornaments/ornament-0/edit");
+    expect(await field("Edition name")).toHaveValue("Repaint");
+    await user.clear(screen.getByRole("combobox", { name: "Series" }));
+    await press("Save");
+    await heading("Frosty Friends 2026");
+    expect(api.changes).toHaveLength(1);
+    expect(api.changes[0]!.body).toMatchObject({
+      name: "Frosty Friends 2026", year: 2026, seriesId: null, numberInSeries: null,
+      isSpecialEdition: false, editionName: null,
+    });
+  });
+
+  test("is deleted only after confirming", async () => {
+    const api = fakeApi({ ornaments: [dogHouse] });
+    open("/ornaments/ornament-0");
+    await press("Delete");
+    await press("Keep it");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(api.ornaments).toHaveLength(1);
+
+    await press("Delete");
+    const dialog = await screen.findByRole("dialog", { name: "Delete this ornament?" });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await heading("My ornaments");
+    expect(api.ornaments).toEqual([]);
+    expect(await screen.findByText(/Your collection is empty/)).toBeInTheDocument();
+  });
+
+  test("that is missing says so", async () => {
+    fakeApi();
+    open("/ornaments/gone");
+    await heading("Not found");
+  });
+});

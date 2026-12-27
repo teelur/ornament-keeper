@@ -1,0 +1,137 @@
+/* Mantine sizes itself from this. The browser default is 16px. */
+html {
+  font-size: 18px;
+}
+
+/* Mantine's own versions of these colors are too faint on cream. */
+:root[data-mantine-color-scheme="light"] {
+  --mantine-color-body: #f6f2e9;
+  --mantine-color-dimmed: #625d52;
+  --mantine-color-error: #a92b25;
+  --mantine-color-placeholder: #736d61;
+}
+
+.mantine-Card-root,
+.mantine-Notification-root,
+.mantine-Input-input {
+  background: #fffdf8;
+}
+
+.mantine-Input-input:not([data-error], :focus) {
+  border-color: #a49c8c;
+}
+
+.mantine-Notification-description {
+  color: var(--mantine-color-text);
+}
+
+.mantine-Modal-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.add-button {
+  box-shadow: 0 6px 20px rgb(24 58 35 / 0.35);
+}
+
+/* Keeps line breaks in notes, and stops long words from widening the page. */
+.typed-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.photo-placeholder {
+  background: linear-gradient(#dfe9dc, #b9cfb8);
+}
+
+.card-photo {
+  aspect-ratio: 120 / 112;
+}
+
+/* Stays in reach however far down the collection is scrolled. */
+.search {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin-inline: calc(var(--mantine-spacing-md) * -1);
+  padding: 0.5rem var(--mantine-spacing-md);
+  background: var(--mantine-color-body);
+}
+
+/* Reaches the edges of the screen, so it is clear that there is more to the side. */
+.filter-bar {
+  display: flex;
+  gap: 0.5rem;
+  margin-inline: calc(var(--mantine-spacing-md) * -1);
+  padding: 0.25rem var(--mantine-spacing-md) 0.5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.filter-bar > * {
+  flex-shrink: 0;
+}
+
+.filter-select .mantine-NativeSelect-input:not(:focus) {
+  border-color: transparent;
+}
+
+.filter-bar .mantine-Chip-label {
+  border-color: transparent;
+}
+
+.filter-bar .mantine-Chip-label,
+.filter-select .mantine-NativeSelect-input {
+  height: 2.5rem;
+  min-height: 0;
+  box-sizing: border-box;
+  border-radius: 2.5rem;
+  background: #e9e2d3;
+  /* iPhones zoom in on fields with text under 16px. */
+  font-size: 1rem;
+}
+
+.filter-select .mantine-NativeSelect-input {
+  max-width: 14rem;
+  /* As wide as the choice shown, where supported. Otherwise as wide as the longest one. */
+  field-sizing: content;
+  text-overflow: ellipsis;
+}
+
+.filter-bar .mantine-Chip-label[data-checked],
+.filter-select[data-active] .mantine-NativeSelect-input {
+  background: var(--mantine-primary-color-filled);
+  color: #fff;
+}
+
+.filter-select[data-active] .mantine-NativeSelect-section {
+  color: #fff;
+}
+
+.filter-select option {
+  background: #fffdf8;
+  color: var(--mantine-color-text);
+}
+
+.sort .mantine-NativeSelect-input:not(:focus) {
+  border-color: transparent;
+}
+
+.sort .mantine-NativeSelect-input {
+  field-sizing: content;
+  background: none;
+}
+
+.results {
+  transition: opacity 150ms;
+}
+
+.results[data-old] {
+  opacity: 0.5;
+}

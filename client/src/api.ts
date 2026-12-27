@@ -1,0 +1,87 @@
+export interface Series {
+  id: string;
+  name: string;
+  ornamentCount: number;
+}
+
+export interface Ornament {
+  id: string;
+  name: string;
+  year: number | null;
+  series: { id: string; name: string } | null;
+  numberInSeries: number | null;
+  isSpecialEdition: boolean;
+  editionName: string | null;
+  itemNumber: string | null;
+  notes: string | null;
+}
+
+export interface OrnamentInput extends Omit<Ornament, "id" | "series"> {
+  seriesId: string | null;
+}
+
+export interface OrnamentPage {
+  items: Ornament[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** The API answered, but with an error. When it could not be reached, fetch throws a TypeError instead. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    /** Messages by field name, when the problem is something the person typed. */
+    readonly fields: Record<string, string> = {},
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    method,
+    headers: {
+      // The API requires this on every change, to block requests forged by other websites.
+      "X-Ornament-Keeper": "1",
+      ...(body !== undefined && { "Content-Type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  if (!response.ok) {
+    const problem = await response.json().catch(() => ({}));
+    const fields = Object.entries<string[]>(problem.errors ?? {}).map(([name, messages]) => [name, messages[0]]);
+    throw new ApiError(
+      response.status,
+      problem.detail ?? "Something went wrong. Please try again.",
+      Object.fromEntries(fields),
+    );
+  }
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+export const api = {
+  signIn: (email: string, password: string) => request<void>("POST", "/auth/sign-in", { email, password }),
+  signOut: () => request<void>("POST", "/auth/sign-out"),
+  getUser: () => request<{ email: string }>("GET", "/auth/me"),
+
+  listSeries: () => request<Series[]>("GET", "/series"),
+  /** Returns the existing series when there already is one with this name. */
+  addSeries: (name: string) => request<Series>("POST", "/series", { name }),
+
+  listOrnaments: (params: URLSearchParams) => request<OrnamentPage>("GET", `/ornaments?${params}`),
+  listYears: () => request<number[]>("GET", "/ornaments/years"),
+  getOrnament: (id: string) => request<Ornament>("GET", `/ornaments/${id}`),
+  addOrnament: (input: OrnamentInput) => request<Ornament>("POST", "/ornaments", input),
+  editOrnament: (id: string, input: OrnamentInput) => request<Ornament>("PUT", `/ornaments/${id}`, input),
+  deleteOrnament: (id: string) => request<void>("DELETE", `/ornaments/${id}`),
+};
+
+export const hasStatus = (error: unknown, status: number) => error instanceof ApiError && error.status === status;
+
+export const describeError = (error: unknown) =>
+  error instanceof ApiError
+    ? error.message
+    : "Could not reach Ornament Keeper. Check your connection and try again.";
