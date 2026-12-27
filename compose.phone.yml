@@ -1,0 +1,8 @@
+# Opens the app to phones on the same Wi-Fi, for testing only. See the README.
+services:
+  app:
+    environment:
+      # Allows signing in without HTTPS, so passwords cross the network unencrypted.
+      ASPNETCORE_ENVIRONMENT: Development
+    ports:
+      - "${PHONE_PORT:-8081}:8080"

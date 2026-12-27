@@ -1,1 +1,105 @@
-# ornament-keeper
+# Ornament Keeper
+
+A website for keeping track of a Hallmark ornament collection.
+
+- [Feature spec](docs/SPEC.md)
+- [Build plan](docs/BUILD_PLAN.md)
+
+## Run it
+
+Needs Docker.
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Then open http://localhost:8080. Safari may refuse to sign in without HTTPS, so on a
+Mac use Chrome or Firefox here, or the phone testing below.
+
+## Accounts
+
+There is no public sign-up. With the app running, create an account or reset a
+password from the command line. Both ask for the password, which must have at
+least 12 characters. A few unrelated words work well.
+
+```bash
+docker compose exec app dotnet OrnamentKeeper.Api.dll create-account <email>
+```
+
+```bash
+docker compose exec app dotnet OrnamentKeeper.Api.dll reset-password <email>
+```
+
+Five wrong passwords in a row lock an account for 15 minutes. Resetting the
+password unlocks it and signs it out everywhere within a minute.
+
+## Try it on a phone
+
+This opens the app to every device on your Wi-Fi, without HTTPS. Use it only on
+a network you trust, with a test account whose password you use nowhere else.
+
+```bash
+docker compose -f compose.yml -f compose.phone.yml up --build -d
+```
+
+Find your Mac's address, then open `http://<address>:8081` on the phone:
+
+```bash
+ipconfig getifaddr en0
+```
+
+When you are done, close it to the network again:
+
+```bash
+docker compose up -d
+```
+
+## Develop
+
+Needs Docker, the .NET 11 SDK, Node 24, and Yarn (run `corepack enable` once).
+Run each of these in its own terminal, starting from the root of the repo:
+
+```bash
+docker compose -f compose.yml -f compose.dev.yml up db
+```
+
+```bash
+dotnet watch --project server/OrnamentKeeper.Api
+```
+
+```bash
+cd client && yarn install && yarn dev
+```
+
+Then open http://localhost:5173. The API expects the password from `.env.example`.
+
+To create an account for development:
+
+```bash
+dotnet run --project server/OrnamentKeeper.Api -- create-account <email>
+```
+
+API requests that change something must send an `X-Ornament-Keeper` header with
+any value. It stops other websites from making requests as a signed-in user.
+
+## Test
+
+The API tests start their own PostgreSQL, so Docker must be running.
+
+```bash
+dotnet test server/OrnamentKeeper.slnx
+```
+
+```bash
+cd client && yarn test
+```
+
+## Change the database
+
+After changing the data model, add a migration. The app applies it when it starts.
+
+```bash
+dotnet tool restore
+dotnet ef migrations add <Name> --project server/OrnamentKeeper.Api --output-dir Data/Migrations
+```
