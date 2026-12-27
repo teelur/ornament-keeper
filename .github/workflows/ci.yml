@@ -43,3 +43,18 @@ jobs:
       - run: curl --fail --silent http://localhost:8080/ | grep "Ornament Keeper"
       - if: failure()
         run: docker compose logs
+
+  # Checks that the image a release would publish still builds for every platform.
+  # Nothing is pushed.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
