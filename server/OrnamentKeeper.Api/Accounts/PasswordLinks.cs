@@ -1,7 +1,6 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using OrnamentKeeper.Api.Data;
 
@@ -11,7 +10,7 @@ namespace OrnamentKeeper.Api.Accounts;
 /// One-time links for choosing a password, for new accounts and forgotten passwords. An account has
 /// at most one, so making a new link cancels the old one.
 /// </summary>
-public class PasswordLinks(AppDbContext db, AccountService accounts)
+public class PasswordLinks(AppDbContext db)
 {
     private static readonly TimeSpan Lifetime = TimeSpan.FromDays(7);
 
@@ -43,15 +42,6 @@ public class PasswordLinks(AppDbContext db, AccountService accounts)
         return await db.Users.SingleOrDefaultAsync(user =>
             user.PasswordLinkHash == hash && user.PasswordLinkExpiresAt > now
         );
-    }
-
-    /// <summary>Sets the password and uses up the link. A refused password leaves the link working.</summary>
-    public async Task<IdentityResult> UseAsync(AppUser user, string password)
-    {
-        // Saved together with the new password, so the link can only work once.
-        user.PasswordLinkHash = null;
-        user.PasswordLinkExpiresAt = null;
-        return await accounts.ResetPasswordAsync(user, password);
     }
 
     /// <summary>

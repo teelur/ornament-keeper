@@ -163,6 +163,16 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task The_reset_command_cancels_the_link()
+    {
+        var admin = await factory.CreateSignedInClientAsync(isAdmin: true);
+        var user = await Add(admin);
+        var token = await NewLink(admin, user.Id);
+        await AccountCommands.RunAsync(["reset-password", user.Email], factory.Services, _ => NewPassword, TextWriter.Null);
+        Assert.Equal(HttpStatusCode.Gone, (await SetPassword(token, Password)).StatusCode);
+    }
+
+    [Fact]
     public async Task Using_a_link_many_times_at_once_works_only_once()
     {
         var admin = await factory.CreateSignedInClientAsync(isAdmin: true);

@@ -30,7 +30,10 @@ public class AccountService(
             : userManager.CreateAsync(user, password);
     }
 
-    /// <summary>Sets a new password, unlocks the account, and ends its existing sessions.</summary>
+    /// <summary>
+    /// Sets a new password, unlocks the account, and ends its existing sessions. Also cancels its
+    /// one-time link.
+    /// </summary>
     public async Task<IdentityResult> ResetPasswordAsync(string email, string password) =>
         await userManager.FindByEmailAsync(email) is { } user
             ? await ResetPasswordAsync(user, password)
@@ -40,6 +43,10 @@ public class AccountService(
 
     public async Task<IdentityResult> ResetPasswordAsync(AppUser user, string password)
     {
+        // Saved together with the new password, so a link can only work once.
+        user.PasswordLinkHash = null;
+        user.PasswordLinkExpiresAt = null;
+
         var token = await userManager.GeneratePasswordResetTokenAsync(user);
         var result = await userManager.ResetPasswordAsync(user, token, password);
         if (!result.Succeeded)

@@ -41,7 +41,7 @@ export function UsersPage() {
                   {account.isAdmin && <Badge variant="light" tt="none" size="lg">Admin</Badge>}
                   {isMe && <Badge variant="light" tt="none" size="lg">You</Badge>}
                   {!account.hasPassword && (
-                    <Badge variant="light" color="yellow.9" tt="none" size="lg">No password yet</Badge>
+                    <Badge variant="outline" color="#8a4b00" tt="none" size="lg">No password yet</Badge>
                   )}
                 </Group>
                 <Group gap="xs" mt="sm">

@@ -88,6 +88,7 @@ public static class AuthEndpoints
     private static async Task<IResult> SetPasswordAsync(
         SetPasswordRequest request,
         PasswordLinks links,
+        AccountService accounts,
         SignInManager<AppUser> signInManager
     )
     {
@@ -95,7 +96,7 @@ public static class AuthEndpoints
         {
             return DeadLink();
         }
-        var result = await links.UseAsync(user, request.Password ?? "");
+        var result = await accounts.ResetPasswordAsync(user, request.Password ?? "");
         if (result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.ConcurrencyFailure)))
         {
             return DeadLink(); // Used or replaced a moment ago.
