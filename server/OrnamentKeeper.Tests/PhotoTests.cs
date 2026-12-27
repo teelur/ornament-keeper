@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using ImageMagick;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using OrnamentKeeper.Api.Data;
 using OrnamentKeeper.Api.Ornaments;
 using OrnamentKeeper.Api.Photos;
 
@@ -134,6 +137,64 @@ public class PhotoTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsyncL
         Assert.Equal(0, FilesFor(third));
         var response = await _client.GetAsync($"/api/photos/{third}/full");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Browsers_ask_before_reusing_a_photo()
+    {
+        var url = $"/api/photos/{await UploadPhoto(Heic)}/full";
+        var first = await _client.GetAsync(url);
+        Assert.True(first.Headers.CacheControl!.NoCache);
+
+        async Task<HttpStatusCode> AskAgain(HttpClient client)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.IfNoneMatch.Add(first.Headers.ETag!);
+            return (await client.SendAsync(request)).StatusCode;
+        }
+        Assert.Equal(HttpStatusCode.NotModified, await AskAgain(_client));
+        Assert.Equal(HttpStatusCode.NotFound, await AskAgain(await factory.CreateSignedInClientAsync()));
+        Assert.Equal(HttpStatusCode.Unauthorized, await AskAgain(factory.CreateClient()));
+    }
+
+    [Fact]
+    public async Task Removing_reports_a_photo_that_was_replaced_meanwhile()
+    {
+        await UploadPhoto(Heic);
+        var newer = Guid.NewGuid();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db
+            .Ornaments.Where(o => o.Id == _ornamentId)
+            .ExecuteUpdateAsync(set => set.SetProperty(o => o.PhotoId, newer));
+
+        // Reads the old photo, then waits for the transaction above.
+        var removing = _client.DeleteAsync($"/api/ornaments/{_ornamentId}/photo");
+        while (
+            await db.Database.SqlQuery<int>(
+                    $"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                ).SingleAsync() == 0
+        )
+        {
+            Assert.False(removing.IsCompleted);
+            await Task.Delay(20);
+        }
+        await transaction.CommitAsync();
+
+        Assert.Equal(HttpStatusCode.Conflict, (await removing).StatusCode);
+        Assert.Equal(newer, await CurrentPhoto());
+    }
+
+    [Fact]
+    public async Task Removing_a_photo_twice_is_fine()
+    {
+        await UploadPhoto(Heic);
+        for (var i = 0; i < 2; i++)
+        {
+            var response = await _client.DeleteAsync($"/api/ornaments/{_ornamentId}/photo");
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        }
     }
 
     [Fact]

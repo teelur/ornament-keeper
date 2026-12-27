@@ -97,6 +97,7 @@ public class ImportTests(ApiFactory factory) : IClassFixture<ApiFactory>
     [InlineData("name,year\nHome, sweet home,1999", "Line 2: Has 3 columns instead of 2.")]
     [InlineData("name,color\nBad,red", "The first line must name the columns.")]
     [InlineData("", "The first line must name the columns.")]
+    [InlineData("name,\"year\nBad,1999", "Line 1: The quotation marks do not match up.")]
     public async Task One_problem_saves_nothing(string csv, string problem)
     {
         var username = await CreateAccount();

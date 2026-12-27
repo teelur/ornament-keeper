@@ -390,4 +390,24 @@ public class OrnamentTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/ornaments")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/series")).StatusCode);
     }
+
+    [Fact]
+    public async Task Adding_again_with_the_same_id_does_not_add_a_second_one()
+    {
+        var client = await factory.CreateSignedInClientAsync();
+        var id = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.Created, (await Send("Santa", client)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send("Santa, fixed", client)).StatusCode);
+
+        var page = await client.GetFromJsonAsync<OrnamentPage>("/api/ornaments");
+        Assert.Equal((id, "Santa, fixed"), (page!.Items.Single().Id, page.Items.Single().Name));
+
+        // Someone else's ornament cannot be reached this way.
+        var stranger = await factory.CreateSignedInClientAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await Send("Mine now", stranger)).StatusCode);
+        Assert.Equal("Santa, fixed", (await client.GetFromJsonAsync<OrnamentResponse>($"/api/ornaments/{id}"))!.Name);
+
+        Task<HttpResponseMessage> Send(string name, HttpClient sender) =>
+            sender.PostAsJsonAsync("/api/ornaments", new { id, name });
+    }
 }

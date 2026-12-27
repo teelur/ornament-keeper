@@ -48,7 +48,18 @@ if (isCommand)
     );
 }
 
-app.UseStaticFiles();
+// Always asks for the latest page, since the scripts it names are replaced with every update.
+var files = new StaticFileOptions
+{
+    OnPrepareResponse = context =>
+    {
+        if (context.File.Name == "index.html")
+        {
+            context.Context.Response.Headers.CacheControl = "no-cache";
+        }
+    },
+};
+app.UseStaticFiles(files);
 app.UseForgedRequestProtection();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -57,9 +68,11 @@ app.UseAuthorization();
 var api = app.MapGroup("/api").RequireAuthorization();
 api.MapAuthEndpoints();
 api.MapUserEndpoints();
-api.MapOrnamentEndpoints();
-api.MapSeriesEndpoints();
-api.MapPhotoEndpoints();
+
+var collection = api.MapGroup("").AddEndpointFilter(CurrentCollection.RequireAsync);
+collection.MapOrnamentEndpoints();
+collection.MapSeriesEndpoints();
+collection.MapPhotoEndpoints();
 
 api.MapHealthChecks(
     "/health",
@@ -81,7 +94,7 @@ api.MapHealthChecks(
 
 // Unknown API routes return 404. Every other unknown path loads the frontend, which does its own routing.
 app.MapFallback("/api/{**path}", () => Results.NotFound());
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html", files);
 
 app.Run();
 return 0;

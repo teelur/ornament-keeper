@@ -6,6 +6,13 @@ using OrnamentKeeper.Api.Photos;
 
 namespace OrnamentKeeper.Api.Accounts;
 
+public enum DeleteAccountResult
+{
+    Deleted,
+    NotFound,
+    LastAdmin,
+}
+
 public partial class AccountService(
     UserManager<AppUser> userManager,
     AppDbContext db,
@@ -81,17 +88,28 @@ public partial class AccountService(
     /// Deletes an account and its collection, with every ornament and photo. A collection that
     /// someone else also uses stays.
     /// </summary>
-    /// <returns>Whether the account existed.</returns>
-    public async Task<bool> DeleteAsync(Guid userId)
+    public async Task<DeleteAccountResult> DeleteAsync(Guid userId)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
+
+        // Locks the admins, so that two of them cannot remove each other at the same time.
+        var adminIds = await db
+            .Database.SqlQuery<Guid>(
+                $"""SELECT "Id" AS "Value" FROM "AspNetUsers" WHERE "IsAdmin" ORDER BY "Id" FOR UPDATE"""
+            )
+            .ToListAsync();
+        if (adminIds is [var lastAdmin] && lastAdmin == userId)
+        {
+            return DeleteAccountResult.LastAdmin;
+        }
+
         var collectionId = await db
             .Users.Where(user => user.Id == userId)
             .Select(user => user.CollectionId)
             .SingleOrDefaultAsync();
         if (await db.Users.Where(user => user.Id == userId).ExecuteDeleteAsync() == 0)
         {
-            return false;
+            return DeleteAccountResult.NotFound;
         }
 
         List<Guid?> photoIds = [];
@@ -113,6 +131,6 @@ public partial class AccountService(
         {
             photos.TryDelete(photoId, logger);
         }
-        return true;
+        return DeleteAccountResult.Deleted;
     }
 }

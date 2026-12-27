@@ -14,6 +14,12 @@ public record OrnamentInput(
     string? Notes
 )
 {
+    /// <summary>
+    /// Chosen by the app when adding, so that sending the same ornament again does not add it twice.
+    /// Ignored when editing.
+    /// </summary>
+    public Guid? Id { get; init; }
+
     /// <summary>Trims text, and treats blank text as missing.</summary>
     public OrnamentInput Clean() =>
         this with

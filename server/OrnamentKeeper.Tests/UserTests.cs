@@ -1,6 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using OrnamentKeeper.Api.Accounts;
 using OrnamentKeeper.Api.Data;
@@ -251,6 +256,87 @@ public class UserTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var me = await Find(admin, (await admin.GetFromJsonAsync<Me>("/api/auth/me"))!.Username);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync($"/api/users/{me.Id}")).StatusCode);
         Assert.True((await Find(admin, me.Username)).IsAdmin);
+    }
+
+    [Fact]
+    public async Task Two_admins_cannot_remove_each_other()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<AppDbContext>().Users;
+        for (var i = 0; i < 5; i++)
+        {
+            await users.ExecuteUpdateAsync(set => set.SetProperty(u => u.IsAdmin, false));
+            var clients = new[]
+            {
+                await factory.CreateSignedInClientAsync(isAdmin: true),
+                await factory.CreateSignedInClientAsync(isAdmin: true),
+            };
+            var admins = (await clients[0].GetFromJsonAsync<List<UserRow>>("/api/users"))!
+                .Where(u => u.IsAdmin)
+                .ToList();
+            var first = (await clients[0].GetFromJsonAsync<Me>("/api/auth/me"))!.Username;
+            var ids = admins.OrderBy(u => u.Username == first).Select(u => u.Id).ToList();
+
+            var responses = await Task.WhenAll(
+                clients.Select((client, n) => client.DeleteAsync($"/api/users/{ids[n]}"))
+            );
+
+            Assert.Single(responses, r => r.StatusCode == HttpStatusCode.NoContent);
+            Assert.Equal(1, await users.CountAsync(u => u.IsAdmin));
+        }
+    }
+
+    [Fact]
+    public async Task A_removed_account_is_signed_out_before_the_next_session_check()
+    {
+        await using var slowChecks = factory.WithWebHostBuilder(host =>
+            host.ConfigureTestServices(services =>
+                services.PostConfigure<SecurityStampValidatorOptions>(options =>
+                    options.ValidationInterval = TimeSpan.FromHours(1)
+                )
+            )
+        );
+        var admin = await factory.CreateSignedInClientAsync(isAdmin: true);
+        var user = await Add(admin);
+        var client = slowChecks.CreateClient();
+        client.DefaultRequestHeaders.Add(ForgedRequestProtection.HeaderName, "1");
+        await client.PostAsJsonAsync("/api/auth/sign-in", new { username = user.Username, password = Password });
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/ornaments")).StatusCode);
+
+        await admin.DeleteAsync($"/api/users/{user.Id}");
+
+        foreach (var url in new[] { "ornaments", "series", $"photos/{Guid.NewGuid()}/full" })
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"/api/{url}")).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task Email_addresses_become_different_usernames()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(factory.Database.GetConnectionString().Replace("Database=postgres", "Database=old"))
+            .Options;
+        await using var db = new AppDbContext(options);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261227175523_AddPasswordLinks");
+        foreach (var email in new[] { "sam@a.example", "Sam@b.example", "sam2@c.example", "+@d.example" })
+        {
+            db.Users.Add(new AppUser
+            {
+                UserName = email,
+                NormalizedUserName = email.ToUpperInvariant(),
+                Collection = new Collection(),
+            });
+        }
+        await db.SaveChangesAsync();
+
+        await migrator.MigrateAsync();
+
+        var names = await db.Users.AsNoTracking().Select(u => u.UserName!).ToListAsync();
+        Assert.Equal(4, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(names, name => Assert.Matches("^(sam)?[0-9]*$", name.ToLowerInvariant()));
+        Assert.DoesNotContain("", names);
     }
 
     [Fact]

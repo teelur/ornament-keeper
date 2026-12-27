@@ -83,11 +83,18 @@ public static class UserEndpoints
         AccountService accounts
     )
     {
-        // This also means there is always an admin left.
         if (id == GetId(currentUser))
         {
             return Results.Problem("You cannot remove your own account.", statusCode: 409);
         }
-        return await accounts.DeleteAsync(id) ? Results.NoContent() : Results.NotFound();
+        return await accounts.DeleteAsync(id) switch
+        {
+            DeleteAccountResult.Deleted => Results.NoContent(),
+            DeleteAccountResult.LastAdmin => Results.Problem(
+                "The last admin cannot be removed.",
+                statusCode: 409
+            ),
+            _ => Results.NotFound(),
+        };
     }
 }

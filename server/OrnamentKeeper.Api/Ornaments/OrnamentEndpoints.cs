@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using OrnamentKeeper.Api.Data;
 using OrnamentKeeper.Api.Photos;
 
@@ -46,6 +47,7 @@ public static class OrnamentEndpoints
             .OrderDescending()
             .ToListAsync();
 
+    /// <summary>Adds an ornament, or updates it when an earlier try already added it.</summary>
     private static async Task<IResult> AddAsync(
         OrnamentInput input,
         CurrentCollection collection,
@@ -59,19 +61,29 @@ public static class OrnamentEndpoints
             return Results.ValidationProblem(errors);
         }
 
+        var id = input.Id ?? Guid.NewGuid();
         var ornament = new Ornament
         {
+            Id = id,
             CollectionId = await collection.GetIdAsync(),
             Name = input.Name!,
         };
         input.CopyTo(ornament);
         db.Ornaments.Add(ornament);
-        await db.SaveChangesAsync();
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException exception)
+            when (exception.InnerException
+                    is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }
+            )
+        {
+            db.ChangeTracker.Clear();
+            return await EditAsync(id, input, collection, db);
+        }
 
-        return Results.Created(
-            $"/api/ornaments/{ornament.Id}",
-            await FindAsync(ornament.Id, collection)
-        );
+        return Results.Created($"/api/ornaments/{id}", await FindAsync(id, collection));
     }
 
     private static async Task<IResult> GetAsync(Guid id, CurrentCollection collection) =>

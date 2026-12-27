@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Net.Http.Headers;
 using OrnamentKeeper.Api.Data;
 using OrnamentKeeper.Api.Ornaments;
 
@@ -57,7 +58,7 @@ public static class PhotoEndpoints
             );
         }
 
-        // Every upload gets a new ID, so browsers can keep photos without ever showing an old one.
+        // Every upload gets a new ID, so a photo never changes and browsers can keep it.
         var photoId = Guid.NewGuid();
         var isSaved = false;
         try
@@ -80,11 +81,14 @@ public static class PhotoEndpoints
 
         return isSaved
             ? Results.Ok(await ornament.Select(OrnamentResponse.FromOrnament).SingleOrDefaultAsync())
-            : Results.Problem(
-                "This ornament was just changed somewhere else. Please try again.",
-                statusCode: StatusCodes.Status409Conflict
-            );
+            : ChangedElsewhere();
     }
+
+    private static IResult ChangedElsewhere() =>
+        Results.Problem(
+            "This ornament was just changed somewhere else. Please try again.",
+            statusCode: StatusCodes.Status409Conflict
+        );
 
     private static async Task<IResult> RemoveAsync(
         Guid id,
@@ -110,6 +114,10 @@ public static class PhotoEndpoints
         {
             storage.TryDelete(before.PhotoId, logger);
         }
+        else if (await ornament.AnyAsync(o => o.PhotoId != null))
+        {
+            return ChangedElsewhere(); // It got another photo in the meantime.
+        }
         return Results.NoContent();
     }
 
@@ -129,8 +137,13 @@ public static class PhotoEndpoints
             return Results.NotFound();
         }
 
-        http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
-        return Results.Stream(content, "image/webp");
+        // Browsers keep a copy, but ask before each use whether this person may still see it.
+        http.Response.Headers.CacheControl = "private, no-cache";
+        return Results.Stream(
+            content,
+            "image/webp",
+            entityTag: new EntityTagHeaderValue($"\"{photoId:N}\"")
+        );
     }
 
     /// <summary>

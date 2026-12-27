@@ -10,13 +10,31 @@ namespace OrnamentKeeper.Api.Ornaments;
 /// </summary>
 public class CurrentCollection(AppDbContext db, IHttpContextAccessor http)
 {
-    private Guid UserId =>
-        Guid.Parse(http.HttpContext!.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    private Guid? _id;
 
-    public Task<Guid> GetIdAsync()
+    /// <summary>
+    /// Refuses people whose account was just removed. Their cookie still works until the next check of
+    /// the security stamp.
+    /// </summary>
+    public static async ValueTask<object?> RequireAsync(
+        EndpointFilterInvocationContext context,
+        EndpointFilterDelegate next
+    )
     {
-        var userId = UserId;
-        return db.Users.Where(user => user.Id == userId).Select(user => user.CollectionId).SingleAsync();
+        var collection = context.HttpContext.RequestServices.GetRequiredService<CurrentCollection>();
+        return await collection.FindIdAsync() is null ? Results.Unauthorized() : await next(context);
+    }
+
+    public async Task<Guid> GetIdAsync() =>
+        await FindIdAsync() ?? throw new InvalidOperationException("The account no longer exists.");
+
+    private async Task<Guid?> FindIdAsync()
+    {
+        var userId = Guid.Parse(http.HttpContext!.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        return _id ??= await db
+            .Users.Where(user => user.Id == userId)
+            .Select(user => (Guid?)user.CollectionId)
+            .SingleOrDefaultAsync();
     }
 
     public async Task<IQueryable<Ornament>> GetOrnamentsAsync()

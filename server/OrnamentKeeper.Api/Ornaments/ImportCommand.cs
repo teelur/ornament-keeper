@@ -121,8 +121,19 @@ public static class ImportCommand
         using var parser = new TextFieldParser(csv) { HasFieldsEnclosedInQuotes = true };
         parser.SetDelimiters(",");
 
+        string[] firstLine;
+        try
+        {
+            firstLine = parser.ReadFields() ?? [];
+        }
+        catch (MalformedLineException)
+        {
+            problems.Add("Line 1: The quotation marks do not match up.");
+            return (ornaments, problems);
+        }
+
         // Spreadsheet apps may start the file with an invisible mark.
-        var header = (parser.ReadFields() ?? [])
+        var header = firstLine
             .Select(column => column.Trim('\uFEFF', ' ').ToLowerInvariant())
             .ToList();
         var unknown = header.Except(Columns).ToList();
