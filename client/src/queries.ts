@@ -27,6 +27,8 @@ export const seriesQuery = queryOptions({ queryKey: ["series"], queryFn: api.lis
 
 export const yearsQuery = queryOptions({ queryKey: ["ornaments", "years"], queryFn: api.listYears });
 
+export const ownersQuery = queryOptions({ queryKey: ["ornaments", "owners"], queryFn: api.listOwners });
+
 /** Ornaments that match the filters, loaded a page at a time. */
 export const ornamentsQuery = (filters: string) =>
   infiniteQueryOptions({

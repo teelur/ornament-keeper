@@ -324,6 +324,19 @@ public class OrnamentTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         Assert.Equal([2026, 2025], years!);
     }
 
+    [Fact]
+    public async Task Owners_are_listed_once_in_name_order()
+    {
+        await Add(new { name = "Tree Topper", owner = "Tyler" });
+        await Add(new { name = "Bell", owner = "Sam" });
+        await Add(new { name = "Star", owner = "Tyler" });
+        await Add(new { name = "Plain" });
+
+        var owners = await _client.GetFromJsonAsync<List<string>>("/api/ornaments/owners");
+
+        Assert.Equal(["Sam", "Tyler"], owners!);
+    }
+
     // Keeping accounts apart
 
     [Fact]

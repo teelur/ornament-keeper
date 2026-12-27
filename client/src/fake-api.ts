@@ -97,6 +97,9 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
       return Response.json(found);
     }
 
+    if (path === "/ornaments/owners") {
+      return Response.json([...new Set(state.ornaments.flatMap(({ owner }) => owner ?? []))].sort());
+    }
     if (path === "/ornaments/years") {
       return Response.json([...new Set(state.ornaments.flatMap(({ year }) => year ?? []))].sort((a, b) => b - a));
     }

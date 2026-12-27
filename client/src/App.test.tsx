@@ -192,6 +192,16 @@ describe("adding", () => {
     expect(await field("Item number")).toHaveFocus();
   });
 
+  test("uses the spelling of an owner already in the collection", async () => {
+    const api = fakeApi({ ornaments: [{ name: "Old", owner: "Tyler" }] });
+    open("/add");
+    await user.type(await field(/^Name/), "New");
+    await user.type(await screen.findByRole("combobox", { name: "Owner" }), "tyler");
+    await press("Save");
+    await waitFor(() => expect(api.changes).toHaveLength(1));
+    expect(api.changes[0]!.body.owner).toBe("Tyler");
+  });
+
   test("keeps what was typed when the connection fails", async () => {
     const api = fakeApi();
     open("/add");

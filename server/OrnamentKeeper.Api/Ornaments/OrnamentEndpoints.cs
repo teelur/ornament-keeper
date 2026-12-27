@@ -12,6 +12,7 @@ public static class OrnamentEndpoints
         var ornaments = api.MapGroup("/ornaments");
         ornaments.MapGet("/", ListAsync);
         ornaments.MapGet("/years", ListYearsAsync);
+        ornaments.MapGet("/owners", ListOwnersAsync);
         ornaments.MapPost("/", AddAsync);
         ornaments.MapGet("/{id:guid}", GetAsync);
         ornaments.MapPut("/{id:guid}", EditAsync);
@@ -47,6 +48,16 @@ public static class OrnamentEndpoints
             .OrderDescending()
             .ToListAsync();
 
+    /// <summary>The owners already used, so that the same person is always spelled the same way.</summary>
+    private static async Task<List<string>> ListOwnersAsync(CurrentCollection collection) =>
+        await (await collection.GetOrnamentsAsync())
+            .Where(ornament => ornament.Owner != null)
+            .Select(ornament => ornament.Owner!)
+            .Distinct()
+            .OrderBy(owner => owner)
+            .ToListAsync();
+
+    /// <summary>Adds an ornament, or updates it when an earlier try already added it.</summary>
     /// <summary>Adds an ornament, or updates it when an earlier try already added it.</summary>
     private static async Task<IResult> AddAsync(
         OrnamentInput input,

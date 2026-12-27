@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router";
 import { api, ApiError, createId, describeError, type Ornament, type OrnamentInput } from "../api";
-import { ornamentQuery, seriesQuery } from "../queries";
+import { ornamentQuery, ownersQuery, seriesQuery } from "../queries";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PhotoField, type PhotoChange } from "./PhotoField";
 import { ErrorMessage } from "./Status";
@@ -27,7 +27,7 @@ type Values = ReturnType<typeof toValues>;
 
 const isSameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-async function save(values: Values, id: string, isNew: boolean) {
+async function save(values: Values, id: string, isNew: boolean, knownOwners: string[]) {
   const seriesName = values.series.trim();
   let seriesId: string | null = null;
   if (seriesName) {
@@ -44,6 +44,8 @@ async function save(values: Values, id: string, isNew: boolean) {
 
   // Leaves out whatever is hidden, such as an edition name typed before turning the switch off.
   const isSpecialEdition = seriesId !== null && values.isSpecialEdition;
+  // Uses the spelling already in the collection, so "tyler" and "Tyler" stay one person.
+  const owner = knownOwners.find((known) => isSameName(known, values.owner)) ?? values.owner.trim();
   const input: OrnamentInput = {
     name: values.name,
     year: values.year.trim() ? Number(values.year) : null,
@@ -53,7 +55,7 @@ async function save(values: Values, id: string, isNew: boolean) {
     editionName: isSpecialEdition ? values.editionName : null,
     itemNumber: values.itemNumber,
     price: values.price.trim() ? Number(values.price) : null,
-    owner: values.owner,
+    owner,
     notes: values.notes,
   };
   return isNew ? api.addOrnament(id, input) : api.editOrnament(id, input);
@@ -79,6 +81,9 @@ interface Props {
 export function OrnamentForm({ ornament, onSaved }: Props) {
   const client = useQueryClient();
   const { data: allSeries = [] } = useQuery(seriesQuery);
+  const { data: allOwners = [] } = useQuery(ownersQuery);
+  // Differs only in capital letters, so one person is not offered twice.
+  const ownerNames = allOwners.filter((name, i) => allOwners.findIndex((other) => isSameName(other, name)) === i);
   const isDone = useRef(false);
   // Chosen here, so trying again after losing the connection does not add the ornament twice.
   const [id, setId] = useState(() => ornament?.id ?? createId());
@@ -103,12 +108,13 @@ export function OrnamentForm({ ornament, onSaved }: Props) {
 
   const mutation = useMutation({
     mutationFn: async ({ values }: { values: Values; addAnother: boolean }) => {
-      const saved = await save(values, id, !ornament);
+      const saved = await save(values, id, !ornament, allOwners);
       return savePhoto(saved, photo);
     },
     onSettled: () => {
       client.invalidateQueries({ queryKey: ["ornaments"] });
       client.invalidateQueries({ queryKey: seriesQuery.queryKey });
+      client.invalidateQueries({ queryKey: ownersQuery.queryKey });
     },
     onSuccess: (saved, { addAnother }) => {
       client.setQueryData(ornamentQuery(saved.id).queryKey, saved);
@@ -198,8 +204,8 @@ export function OrnamentForm({ ornament, onSaved }: Props) {
           autoComplete="off" autoCapitalize="characters" {...inputProps("itemNumber")} />
         <TextInput label="Price" description="What you paid, in dollars." placeholder="0.00" inputMode="decimal"
           autoComplete="off" {...inputProps("price")} />
-        <TextInput label="Owner" description="Whose ornament it is, if not yours." maxLength={100}
-          autoComplete="off" {...inputProps("owner")} />
+        <Autocomplete label="Owner" description="Whose ornament it is, if not yours." maxLength={100}
+          autoComplete="off" data={ownerNames} {...inputProps("owner")} />
         <Textarea label="Notes" rows={3} maxLength={4000} {...inputProps("notes")} />
 
         {mutation.isError && !isFieldError && (
