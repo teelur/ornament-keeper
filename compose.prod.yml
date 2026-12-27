@@ -1,0 +1,36 @@
+# What the public server adds: HTTPS and backups. See docs/LAUNCH.md.
+services:
+  proxy:
+    image: caddy:2.11
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?set it in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - proxy-data:/data
+    depends_on:
+      - app
+
+  # Not a running service. deploy/backup.sh and deploy/restore.sh start it when needed.
+  backup:
+    image: restic/restic:0.20.0
+    profiles: [backup]
+    # Backups are grouped by this name when old ones are cleaned up.
+    hostname: ornament-keeper
+    environment:
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    volumes:
+      - ./backup:/database
+      - photos:/photos
+      - backup-cache:/root/.cache/restic
+
+volumes:
+  proxy-data:
+  backup-cache:
