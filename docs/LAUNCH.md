@@ -87,7 +87,7 @@ docker compose -p rehearsal down -v
 First create an admin account for yourself. It asks for a password.
 
 ```bash
-docker compose exec app dotnet OrnamentKeeper.Api.dll create-admin <email>
+docker compose exec app dotnet OrnamentKeeper.Api.dll create-admin <username>
 ```
 
 Sign in, open **Users**, and add an account for her. Ignore the link for now:
@@ -106,14 +106,14 @@ Save it as `import/list.csv`. Git ignores that folder, which matters because the
 repo is public. Check the list, which saves nothing:
 
 ```bash
-docker compose exec -T app dotnet OrnamentKeeper.Api.dll import-ornaments <email> < import/list.csv
+docker compose exec -T app dotnet OrnamentKeeper.Api.dll import-ornaments <username> < import/list.csv
 ```
 
 Compare the totals with the note, and look for one series spelled two ways. When
 it is right, save it. This needs an empty collection, so it cannot load twice.
 
 ```bash
-docker compose exec -T app dotnet OrnamentKeeper.Api.dll import-ornaments <email> --save < import/list.csv
+docker compose exec -T app dotnet OrnamentKeeper.Api.dll import-ornaments <username> --save < import/list.csv
 ```
 
 Last, choose **New link** next to her account, and send it to her. She picks her

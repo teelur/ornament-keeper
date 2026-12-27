@@ -25,7 +25,7 @@ yourself. It asks for a password with at least 12 characters. A few unrelated
 words work well.
 
 ```bash
-docker compose exec app dotnet OrnamentKeeper.Api.dll create-admin <email>
+docker compose exec app dotnet OrnamentKeeper.Api.dll create-admin <username>
 ```
 
 Then sign in and open **Users** to add or remove people. Each person chooses
@@ -33,7 +33,7 @@ their own password through a one-time link that you send them, and a forgotten
 password works the same way. If you forget your own password, reset it from the command line:
 
 ```bash
-docker compose exec app dotnet OrnamentKeeper.Api.dll reset-password <email>
+docker compose exec app dotnet OrnamentKeeper.Api.dll reset-password <username>
 ```
 
 Five wrong passwords in a row lock an account for 15 minutes. Resetting the
@@ -82,7 +82,7 @@ Then open http://localhost:5173. The API expects the password from `.env.example
 To create an account for development:
 
 ```bash
-dotnet run --project server/OrnamentKeeper.Api -- create-admin <email>
+dotnet run --project server/OrnamentKeeper.Api -- create-admin <username>
 ```
 
 API requests that change something must send an `X-Ornament-Keeper` header with

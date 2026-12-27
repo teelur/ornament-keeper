@@ -20,7 +20,7 @@ using the site.
 
 ### 1. Secure login
 
-- Sign in with email and password, and stay signed in on her own phone.
+- Sign in with a username and password, and stay signed in on her own phone.
 - Sign out.
 - No public sign-up. Tyler has an admin account with a Users page, for adding
   accounts, helping with forgotten passwords, and removing accounts with their
@@ -245,6 +245,10 @@ one person, but these choices are cheap now and costly to change later:
 - **IDs are random (UUIDs).** Links reveal nothing about other records.
 - **Photos go through a storage interface.** Photo requests are checked for
   access, and files are never served from a public folder.
+- **Nothing depends on an email address.** Accounts are identified by a random ID,
+  and people sign in with a username. Email is an optional field that is not used
+  yet. Usernames cannot contain an @, so signing in with either could be added
+  later without mixing them up.
 - **People set their own passwords.** Public sign-up and password reset by email
   can use the same one-time links.
 - **Nothing is hard-coded for Mom.** Settings come from configuration.
