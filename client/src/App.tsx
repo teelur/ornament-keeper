@@ -1,12 +1,14 @@
 import { Container, MantineProvider, Modal, Text } from "@mantine/core";
 import { Notifications } from "@mantine/notifications";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
 import { RouterProvider } from "react-router";
 import { ErrorMessage, Loading } from "./components/Status";
 import { SignInForm } from "./components/SignInForm";
+import { SetPasswordPage } from "./pages/SetPasswordPage";
 import { SignInPage } from "./pages/SignInPage";
 import { userQuery } from "./queries";
-import type { createAppRouter } from "./routes";
+import { setPasswordPath, type createAppRouter } from "./routes";
 import { theme } from "./theme";
 
 type Router = ReturnType<typeof createAppRouter>;
@@ -24,6 +26,13 @@ export function App({ queryClient, router }: { queryClient: QueryClient; router:
 
 function Screens({ router }: { router: Router }) {
   const { data: user, error, refetch } = useQuery(userQuery);
+  const location = useSyncExternalStore(router.subscribe, () => router.state.location);
+
+  // Outside the router, because it has to work for people who are not signed in.
+  if (location.pathname === setPasswordPath) {
+    const token = location.hash.slice(1);
+    return <SetPasswordPage key={token} token={token} onDone={() => router.navigate("/", { replace: true })} />;
+  }
 
   if (user === undefined) {
     return <Container py="xl">{error ? <ErrorMessage error={error} onRetry={refetch} /> : <Loading />}</Container>;

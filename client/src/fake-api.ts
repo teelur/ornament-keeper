@@ -6,9 +6,11 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
   const state = {
     signedIn: options.signedIn ?? true,
     offline: false,
+    /** The secret of the one link that works. */
+    linkToken: null as string | null,
     /** Having any makes the signed-in person an admin. */
     accounts: (options.accounts ?? []).map((account, i): Account => ({
-      id: `account-${i}`, email: "mom@example.com", isAdmin: false, ornamentCount: 0, ...account,
+      id: `account-${i}`, email: "mom@example.com", isAdmin: false, hasPassword: true, ornamentCount: 0, ...account,
     })),
     /** Uploads fail with this message. */
     photoProblem: null as string | null,
@@ -44,6 +46,16 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
       state.signedIn = true;
       return empty(204);
     }
+    if (path === "/auth/password-link" || path === "/auth/set-password") {
+      if (body.token !== state.linkToken) return Response.json({ detail: "This link has expired." }, { status: 410 });
+      if (path === "/auth/password-link") return Response.json({ email: "mom@example.com" });
+      if (body.password.length < 12) {
+        return Response.json({ errors: { password: ["Use at least 12 characters."] } }, { status: 400 });
+      }
+      state.linkToken = null;
+      state.signedIn = true;
+      return empty(204);
+    }
     if (!state.signedIn) return empty(401);
     if (path === "/auth/me") {
       return Response.json({ email: "mom@example.com", isAdmin: state.accounts.length > 0 });
@@ -64,12 +76,12 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
 
     if (path === "/users") {
       if (method === "GET") return Response.json(state.accounts);
-      state.accounts.push({ id: `account-${state.accounts.length}`, email: body.email, isAdmin: false, ornamentCount: 0 });
-      return empty(204);
+      state.accounts.push({ id: `account-${state.accounts.length}`, email: body.email, isAdmin: false, hasPassword: false, ornamentCount: 0 });
+      return Response.json({ token: "new-user-token" });
     }
     if (path.startsWith("/users/")) {
       if (method === "DELETE") state.accounts = state.accounts.filter(({ id }) => path !== `/users/${id}`);
-      return empty(204);
+      return path.endsWith("/password-link") ? Response.json({ token: "reset-token" }) : empty(204);
     }
 
     if (path === "/series") {

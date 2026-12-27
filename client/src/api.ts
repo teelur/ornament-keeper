@@ -26,6 +26,8 @@ export interface Account {
   id: string;
   email: string;
   isAdmin: boolean;
+  /** False until they choose one through their link. */
+  hasPassword: boolean;
   ornamentCount: number;
 }
 
@@ -79,11 +81,17 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const api = {
   signIn: (email: string, password: string) => request<void>("POST", "/auth/sign-in", { email, password }),
   signOut: () => request<void>("POST", "/auth/sign-out"),
+  /** Says whose link it is, without using it up. */
+  checkPasswordLink: (token: string) => request<{ email: string }>("POST", "/auth/password-link", { token }),
+  /** Uses up the link, and signs in. */
+  setPassword: (token: string, password: string) => request<void>("POST", "/auth/set-password", { token, password }),
   getUser: () => request<{ email: string; isAdmin: boolean }>("GET", "/auth/me"),
 
   listAccounts: () => request<Account[]>("GET", "/users"),
-  addAccount: (email: string, password: string) => request<void>("POST", "/users", { email, password }),
-  resetPassword: (id: string, password: string) => request<void>("PUT", `/users/${id}/password`, { password }),
+  /** Returns the secret for a one-time link, which cannot be looked up again. */
+  addAccount: (email: string) => request<{ token: string }>("POST", "/users", { email }),
+  /** Also cancels the link the account had before. */
+  createPasswordLink: (id: string) => request<{ token: string }>("POST", `/users/${id}/password-link`),
   removeAccount: (id: string) => request<void>("DELETE", `/users/${id}`),
 
   listSeries: () => request<Series[]>("GET", "/series"),

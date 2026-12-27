@@ -195,6 +195,31 @@ describe("adding", () => {
   });
 });
 
+describe("one-time links", () => {
+  test("let someone choose a password and go straight in", async () => {
+    const api = fakeApi({ signedIn: false, ornaments: [dogHouse] });
+    api.linkToken = "secret";
+    open("/set-password#secret");
+    expect(await field("Email")).toHaveValue("mom@example.com");
+    await user.type(screen.getByLabelText("New password"), "short");
+    await press("Save and sign in");
+    expect(await screen.findByText("Use at least 12 characters.")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("New password"), " but longer now");
+    await press("Save and sign in");
+    expect(await screen.findByText(dogHouse.name)).toBeInTheDocument();
+    expect(window.location.href).not.toContain("secret");
+  });
+
+  test("explain when they no longer work", async () => {
+    fakeApi({ signedIn: false });
+    open("/set-password#old");
+    expect(await screen.findByRole("alert")).toHaveTextContent("This link has expired.");
+    expect(screen.queryByLabelText("New password")).not.toBeInTheDocument();
+    await press("Go to Ornament Keeper");
+    expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+  });
+});
+
 describe("managing users", () => {
   const me = { isAdmin: true, ornamentCount: 1 };
   const aunt = { email: "aunt@example.com", ornamentCount: 214 };
@@ -218,30 +243,39 @@ describe("managing users", () => {
     open();
     await user.click(await screen.findByRole("link", { name: "Users" }));
     await press("Add a user");
-    await user.type(await field("Email"), "aunt@example.com");
-    await user.type(await field("Password"), "short");
-    api.nextProblem = { status: 400, body: { errors: { password: ["Use at least 12 characters."] } } };
+    await user.type(await field("Email"), "aunt");
+    api.nextProblem = { status: 400, body: { errors: { email: ["Enter a valid email address."] } } };
     await press("Add user");
-    await waitFor(async () => expect(await field("Password")).toBeInvalid());
-    expect(screen.getByText("Use at least 12 characters.")).toBeInTheDocument();
+    expect(await screen.findByText("Enter a valid email address.")).toBeInTheDocument();
 
-    await user.type(await field("Password"), " but longer now");
+    await user.type(await field("Email"), "@example.com");
     await press("Add user");
-    expect(await card("aunt@example.com")).toHaveTextContent("0 ornaments");
-    expect(api.changes.at(-1)!.body).toEqual({ email: "aunt@example.com", password: "short but longer now" });
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await field("Link")).toHaveValue("http://localhost:3000/set-password#new-user-token");
+    await press("Done");
+    expect(await card("aunt@example.com")).toHaveTextContent("No password yet");
+    expect(api.changes.at(-1)!.body).toEqual({ email: "aunt@example.com" });
   });
 
-  test("resets a password", async () => {
+  test("makes a link for a forgotten password only after confirming", async () => {
     const api = fakeApi({ accounts: [me, aunt] });
     open("/users");
     await user.click(within(await card(aunt.email)).getByRole("button", { name: "Reset password" }));
-    await user.type(await field("New password"), "wooden sleigh bells");
+    expect(await screen.findByText(/Their current password works until they do/)).toBeInTheDocument();
+    expect(api.changes).toEqual([]);
+    await press("Make a link");
+    expect(await field("Link")).toHaveValue("http://localhost:3000/set-password#reset-token");
+    expect(api.changes).toMatchObject([{ method: "POST", path: "/users/account-1/password-link" }]);
+  });
+
+  test("lets admins change their own password", async () => {
+    const api = fakeApi({ accounts: [me, aunt] });
+    api.linkToken = "reset-token";
+    open("/users");
     await press("Change password");
-    expect(await screen.findByText("Password changed")).toBeInTheDocument();
-    expect(api.changes).toMatchObject([
-      { method: "PUT", path: "/users/account-1/password", body: { password: "wooden sleigh bells" } },
-    ]);
+    await press("Continue");
+    await user.type(await screen.findByLabelText("New password"), "wooden sleigh bells");
+    await press("Save and sign in");
+    await heading("My ornaments");
   });
 
   test("removes someone else only after confirming", async () => {

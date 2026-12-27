@@ -64,6 +64,15 @@ export function createQueryClient() {
   return client;
 }
 
+/** Loads who just signed in, and forgets the last person's collection if that was someone else. */
+export async function startSession(client: QueryClient) {
+  const previousUser = client.getQueryData(userQuery.queryKey);
+  const user = await api.getUser();
+  if (user.email !== previousUser?.email) forgetCollection(client);
+  client.setQueryData(userQuery.queryKey, { ...user, expired: false });
+  await client.invalidateQueries({ predicate: (query) => query.queryKey[0] !== userQuery.queryKey[0] });
+}
+
 /** Forgets everything loaded for one person, before someone else uses the app. */
 export function forgetCollection(client: QueryClient) {
   client.removeQueries({ predicate: (query) => query.queryKey[0] !== userQuery.queryKey[0] });

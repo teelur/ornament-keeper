@@ -2,7 +2,7 @@ import { Button, PasswordInput, Stack, TextInput } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api";
-import { forgetCollection, userQuery } from "../queries";
+import { startSession, userQuery } from "../queries";
 import { ErrorMessage } from "./Status";
 
 export function SignInForm() {
@@ -14,12 +14,7 @@ export function SignInForm() {
   const signIn = useMutation({
     mutationFn: async () => {
       await api.signIn(email, password);
-      return api.getUser();
-    },
-    onSuccess: async (user) => {
-      if (user.email !== previousUser?.email) forgetCollection(client);
-      client.setQueryData(userQuery.queryKey, { ...user, expired: false });
-      await client.invalidateQueries({ predicate: (query) => query.queryKey[0] !== "user" });
+      await startSession(client);
     },
     onError: () => setPassword(""),
   });

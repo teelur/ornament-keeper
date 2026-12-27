@@ -2,14 +2,16 @@ import { Badge, Button, Card, Container, Group, Modal, Stack, Text, TextInput } 
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useNavigate } from "react-router";
 import { api, ApiError, hasStatus, type Account } from "../api";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorMessage, Loading } from "../components/Status";
 import { accountsQuery, userQuery } from "../queries";
+import { setPasswordPath } from "../routes";
 import { NotFoundPage } from "./NotFoundPage";
 
-type Dialog = { kind: "add" } | { kind: "password" | "remove"; account: Account };
+type Dialog = { kind: "add" } | { kind: "link" | "remove"; account: Account };
 
 /** Where admins manage accounts. The API refuses everyone else. */
 export function UsersPage() {
@@ -38,10 +40,13 @@ export function UsersPage() {
                   </Text>
                   {account.isAdmin && <Badge variant="light" tt="none" size="lg">Admin</Badge>}
                   {isMe && <Badge variant="light" tt="none" size="lg">You</Badge>}
+                  {!account.hasPassword && (
+                    <Badge variant="light" color="yellow.9" tt="none" size="lg">No password yet</Badge>
+                  )}
                 </Group>
                 <Group gap="xs" mt="sm">
-                  <Button variant="light" onClick={() => setDialog({ kind: "password", account })}>
-                    Reset password
+                  <Button variant="light" onClick={() => setDialog({ kind: "link", account })}>
+                    {isMe ? "Change password" : account.hasPassword ? "Reset password" : "New link"}
                   </Button>
                   {!isMe && (
                     <Button variant="subtle" color="#a92b25" onClick={() => setDialog({ kind: "remove", account })}>
@@ -59,71 +64,117 @@ export function UsersPage() {
         <Loading />
       )}
 
-      {dialog?.kind === "add" && <AccountDialog onClose={close} />}
-      {dialog?.kind === "password" && (
-        <AccountDialog account={dialog.account} isMe={dialog.account.email === user.email} onClose={close} />
+      {dialog?.kind === "add" && <AddDialog onClose={close} />}
+      {dialog?.kind === "link" && (
+        <LinkDialog account={dialog.account} isMe={dialog.account.email === user.email} onClose={close} />
       )}
       {dialog?.kind === "remove" && <RemoveDialog account={dialog.account} onClose={close} />}
     </Container>
   );
 }
 
-/** Adds an account, or sets a new password for an existing one. */
-function AccountDialog({ account, isMe, onClose }: { account?: Account; isMe?: boolean; onClose: () => void }) {
+function AddDialog({ onClose }: { onClose: () => void }) {
   const client = useQueryClient();
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-
-  const save = useMutation({
-    mutationFn: () => (account ? api.resetPassword(account.id, password) : api.addAccount(email, password)),
-    onSuccess: () => {
-      notifications.show({
-        title: account ? "Password changed" : "User added",
-        message: `${account?.email ?? email.trim()} can now sign in with this password.`,
-      });
-      client.invalidateQueries({ queryKey: accountsQuery.queryKey });
-      onClose();
-    },
+  const add = useMutation({
+    mutationFn: () => api.addAccount(email),
+    onSuccess: () => client.invalidateQueries({ queryKey: accountsQuery.queryKey }),
   });
-  const fields = save.error instanceof ApiError ? save.error.fields : {};
-  const hasFieldErrors = Object.keys(fields).length > 0;
+  const fieldError = add.error instanceof ApiError ? add.error.fields.email : undefined;
 
   return (
-    <Modal opened onClose={onClose} title={account ? "Reset password" : "Add a user"} centered
-      closeButtonProps={{ "aria-label": "Close" }}>
-      <form
-        noValidate
-        autoComplete="off"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!save.isPending) save.mutate();
-        }}
-      >
-        <Stack>
-          {save.isError && !hasFieldErrors && <ErrorMessage error={save.error} />}
-          {account ? (
-            <Text className="typed-text">
-              {isMe
-                ? "This signs you out on every device within a minute."
-                : `${account.email} will be signed out on every device within a minute.`}
-            </Text>
-          ) : (
+    <Modal opened onClose={onClose} title={add.data ? "User added" : "Add a user"} centered
+      closeOnClickOutside={!add.data} closeButtonProps={{ "aria-label": "Close" }}>
+      {add.data ? (
+        <ShareLink email={email.trim()} token={add.data.token} onClose={onClose} />
+      ) : (
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!add.isPending) add.mutate();
+          }}
+        >
+          <Stack>
+            {add.isError && !fieldError && <ErrorMessage error={add.error} />}
+            <Text>You get a link to send them, so they can choose their own password.</Text>
             <TextInput label="Email" type="email" inputMode="email" autoComplete="off" autoCapitalize="none"
-              data-autofocus value={email} error={fields.email}
+              data-autofocus value={email} error={fieldError}
               onChange={(event) => setEmail(event.currentTarget.value)} />
-          )}
-          {/* Not hidden, because the admin has to pass it on. */}
-          <TextInput label={account ? "New password" : "Password"} autoComplete="off" autoCapitalize="none"
-            autoCorrect="off" spellCheck={false} data-autofocus={account ? true : undefined}
-            description="At least 12 characters. A few unrelated words work well. Note it down, because it is not shown again."
-            value={password} error={fields.password}
-            onChange={(event) => setPassword(event.currentTarget.value)} />
-          <Button type="submit" loading={save.isPending}>
-            {account ? "Change password" : "Add user"}
+            <Button type="submit" loading={add.isPending}>
+              Add user
+            </Button>
+          </Stack>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
+/** Makes a link for an account that already exists. */
+function LinkDialog({ account, isMe, onClose }: { account: Account; isMe: boolean; onClose: () => void }) {
+  const navigate = useNavigate();
+  const create = useMutation({
+    mutationFn: () => api.createPasswordLink(account.id),
+    onSuccess: ({ token }) => {
+      if (isMe) navigate(`${setPasswordPath}#${token}`);
+    },
+  });
+  const title = isMe ? "Change your password" : account.hasPassword ? "Reset password" : "New link";
+
+  return (
+    <Modal opened onClose={onClose} title={title} centered closeOnClickOutside={!create.data}
+      closeButtonProps={{ "aria-label": "Close" }}>
+      {create.data && !isMe ? (
+        <ShareLink email={account.email} token={create.data.token} onClose={onClose} />
+      ) : (
+        <Stack>
+          {create.isError && <ErrorMessage error={create.error} />}
+          <Text className="typed-text">
+            {isMe
+              ? "Changing it signs you out on your other devices."
+              : `You get a link to send to ${account.email}, so they can choose a new password. ` +
+                (account.hasPassword ? "Their current password works until they do. " : "") +
+                "Any earlier link stops working."}
+          </Text>
+          <Button loading={create.isPending} onClick={() => create.mutate()}>
+            {isMe ? "Continue" : "Make a link"}
           </Button>
         </Stack>
-      </form>
+      )}
     </Modal>
+  );
+}
+
+function ShareLink({ email, token, onClose }: { email: string; token: string; onClose: () => void }) {
+  const url = `${window.location.origin}${setPasswordPath}#${token}`;
+  const [isCopied, setIsCopied] = useState(false);
+  return (
+    <Stack>
+      <Text className="typed-text">
+        {`Send this link to ${email} only. Whoever opens it can choose the password. It works once, for 7 days, and is not shown again.`}
+      </Text>
+      <TextInput label="Link" readOnly value={url} onFocus={(event) => event.currentTarget.select()} />
+      {/* Browsers only offer these over HTTPS. Without them, the link can be copied from the field. */}
+      {"share" in navigator && (
+        <Button
+          onClick={() => {
+            // Closing the share sheet counts as an error, but there is nothing to tell.
+            navigator.share({ title: "Ornament Keeper", text: "Choose your password for Ornament Keeper:", url }).catch(() => {});
+          }}
+        >
+          Share link
+        </Button>
+      )}
+      {"clipboard" in navigator && (
+        <Button variant="light" onClick={() => navigator.clipboard.writeText(url).then(() => setIsCopied(true), () => {})}>
+          {isCopied ? "Copied" : "Copy link"}
+        </Button>
+      )}
+      <Button variant="subtle" onClick={onClose}>
+        Done
+      </Button>
+    </Stack>
   );
 }
 
