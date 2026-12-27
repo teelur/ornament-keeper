@@ -10,10 +10,11 @@ interface Props {
   /** The photo the ornament has now. */
   photoId: string | null;
   change: PhotoChange;
+  disabled: boolean;
   onChange: (change: PhotoChange) => void;
 }
 
-export function PhotoField({ photoId, change, onChange }: Props) {
+export function PhotoField({ photoId, change, disabled, onChange }: Props) {
   const resetInput = useRef<() => void>(null);
   const [isTooLarge, setIsTooLarge] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string>();
@@ -49,15 +50,15 @@ export function PhotoField({ photoId, change, onChange }: Props) {
           )}
         </div>
         <Stack gap="xs" align="flex-start">
-          <FileButton accept="image/*,.heic,.heif" resetRef={resetInput} onChange={choose}>
+          <FileButton accept="image/*,.heic,.heif" disabled={disabled} resetRef={resetInput} onChange={choose}>
             {(props) => (
-              <Button variant="light" {...props}>
+              <Button variant="light" disabled={disabled} {...props}>
                 {hasPhoto ? "Change photo" : "Add a photo"}
               </Button>
             )}
           </FileButton>
           {hasPhoto && (
-            <Button variant="subtle" color="#a92b25" onClick={() => onChange(photoId ? null : undefined)}>
+            <Button variant="subtle" color="#a92b25" disabled={disabled} onClick={() => onChange(photoId ? null : undefined)}>
               Remove photo
             </Button>
           )}

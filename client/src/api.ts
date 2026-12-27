@@ -101,13 +101,20 @@ export const api = {
   listOrnaments: (params: URLSearchParams) => request<OrnamentPage>("GET", `/ornaments?${params}`),
   listYears: () => request<number[]>("GET", "/ornaments/years"),
   getOrnament: (id: string) => request<Ornament>("GET", `/ornaments/${id}`),
-  addOrnament: (input: OrnamentInput) => request<Ornament>("POST", "/ornaments", input),
+  /** Sending the same ID again updates the ornament instead of adding another. */
+  addOrnament: (id: string, input: OrnamentInput) => request<Ornament>("POST", "/ornaments", { ...input, id }),
   editOrnament: (id: string, input: OrnamentInput) => request<Ornament>("PUT", `/ornaments/${id}`, input),
   /** Replaces the photo the ornament had. */
   uploadPhoto: (id: string, photo: File) => request<Ornament>("PUT", `/ornaments/${id}/photo`, photo),
   removePhoto: (id: string) => request<void>("DELETE", `/ornaments/${id}/photo`),
   deleteOrnament: (id: string) => request<void>("DELETE", `/ornaments/${id}`),
 };
+
+/** Like crypto.randomUUID, which browsers only offer over HTTPS. */
+export function createId() {
+  const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0"));
+  return hex.join("").replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+}
 
 export const hasStatus = (error: unknown, status: number) => error instanceof ApiError && error.status === status;
 

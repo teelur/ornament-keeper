@@ -5,7 +5,12 @@ import type { Account, Ornament, OrnamentInput, Series } from "./api";
 export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Account>[]; ornaments?: Partial<Ornament>[]; series?: string[] } = {}) {
   const state = {
     signedIn: options.signedIn ?? true,
+    username: "mom",
     offline: false,
+    /** The next change is made, but its answer never arrives. */
+    losesNextAnswer: false,
+    /** While set, changes wait for it. */
+    hold: null as Promise<void> | null,
     /** The secret of the one link that works. */
     linkToken: null as string | null,
     /** Having any makes the signed-in person an admin. */
@@ -58,11 +63,12 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
     }
     if (!state.signedIn) return empty(401);
     if (path === "/auth/me") {
-      return Response.json({ username: "mom", isAdmin: state.accounts.length > 0 });
+      return Response.json({ username: state.username, isAdmin: state.accounts.length > 0 });
     };
 
     if (method !== "GET") {
       state.changes.push({ method, path, body, headers: init.headers as Record<string, string> });
+      if (state.hold) await state.hold;
       if (state.nextProblem) {
         const problem = state.nextProblem;
         state.nextProblem = null;
@@ -109,8 +115,12 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
         const items = matches.slice((page - 1) * pageSize, page * pageSize);
         return Response.json({ items, total: matches.length, page, pageSize });
       }
-      const added = toOrnament(`ornament-${state.ornaments.length}`, body);
-      state.ornaments.unshift(added);
+      const added = toOrnament(body.id, body);
+      state.ornaments = [added, ...state.ornaments.filter(({ id }) => id !== added.id)];
+      if (state.losesNextAnswer) {
+        state.losesNextAnswer = false;
+        throw new TypeError("Failed to fetch");
+      }
       return Response.json(added, { status: 201 });
     }
 

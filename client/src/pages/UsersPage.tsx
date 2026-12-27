@@ -77,7 +77,7 @@ function AddDialog({ onClose }: { onClose: () => void }) {
   const client = useQueryClient();
   const [username, setUsername] = useState("");
   const add = useMutation({
-    mutationFn: () => api.addAccount(username),
+    mutationFn: (username: string) => api.addAccount(username),
     onSuccess: () => client.invalidateQueries({ queryKey: accountsQuery.queryKey }),
   });
   const fieldError = add.error instanceof ApiError ? add.error.fields.username : undefined;
@@ -86,13 +86,13 @@ function AddDialog({ onClose }: { onClose: () => void }) {
     <Modal opened onClose={onClose} title={add.data ? "User added" : "Add a user"} centered
       closeOnClickOutside={!add.data} closeButtonProps={{ "aria-label": "Close" }}>
       {add.data ? (
-        <ShareLink username={username.trim()} token={add.data.token} onClose={onClose} />
+        <ShareLink username={add.variables.trim()} token={add.data.token} onClose={onClose} />
       ) : (
         <form
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            if (!add.isPending) add.mutate();
+            if (!add.isPending) add.mutate(username);
           }}
         >
           <Stack>

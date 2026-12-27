@@ -154,6 +154,8 @@ html {
   transition: opacity 150ms;
 }
 
+.ornament-form[aria-busy="true"] input,
+.ornament-form[aria-busy="true"] textarea,
 .results[data-old] {
   opacity: 0.5;
 }

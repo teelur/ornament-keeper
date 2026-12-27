@@ -3,7 +3,7 @@ import { useForm } from "@mantine/form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router";
-import { api, ApiError, describeError, type Ornament, type OrnamentInput } from "../api";
+import { api, ApiError, createId, describeError, type Ornament, type OrnamentInput } from "../api";
 import { ornamentQuery, seriesQuery } from "../queries";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PhotoField, type PhotoChange } from "./PhotoField";
@@ -25,7 +25,7 @@ type Values = ReturnType<typeof toValues>;
 
 const isSameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-async function save(values: Values, id?: string) {
+async function save(values: Values, id: string, isNew: boolean) {
   const seriesName = values.series.trim();
   let seriesId: string | null = null;
   if (seriesName) {
@@ -52,7 +52,7 @@ async function save(values: Values, id?: string) {
     itemNumber: values.itemNumber,
     notes: values.notes,
   };
-  return id ? api.editOrnament(id, input) : api.addOrnament(input);
+  return isNew ? api.addOrnament(id, input) : api.editOrnament(id, input);
 }
 
 async function savePhoto(saved: Ornament, change: PhotoChange) {
@@ -76,8 +76,8 @@ export function OrnamentForm({ ornament, onSaved }: Props) {
   const client = useQueryClient();
   const { data: allSeries = [] } = useQuery(seriesQuery);
   const isDone = useRef(false);
-  // Set once saved, so trying again after a photo problem does not add the ornament twice.
-  const savedId = useRef(ornament?.id);
+  // Chosen here, so trying again after losing the connection does not add the ornament twice.
+  const [id, setId] = useState(() => ornament?.id ?? createId());
   const [photo, setPhoto] = useState<PhotoChange>();
 
   const form = useForm<Values>({
@@ -97,8 +97,7 @@ export function OrnamentForm({ ornament, onSaved }: Props) {
 
   const mutation = useMutation({
     mutationFn: async ({ values }: { values: Values; addAnother: boolean }) => {
-      const saved = await save(values, savedId.current);
-      savedId.current = saved.id;
+      const saved = await save(values, id, !ornament);
       return savePhoto(saved, photo);
     },
     onSettled: () => {
@@ -108,7 +107,7 @@ export function OrnamentForm({ ornament, onSaved }: Props) {
     onSuccess: (saved, { addAnother }) => {
       client.setQueryData(ornamentQuery(saved.id).queryKey, saved);
       if (addAnother) {
-        savedId.current = undefined;
+        setId(createId());
         setPhoto(undefined);
         form.reset();
         window.scrollTo({ top: 0 });
@@ -123,6 +122,12 @@ export function OrnamentForm({ ornament, onSaved }: Props) {
       const [firstField] = Object.keys(error.fields);
       if (firstField) focusField(firstField);
     },
+  });
+  // Changes made while saving would be lost. Ignoring them, unlike disabling the fields, keeps the
+  // focus and the phone's keyboard where they are.
+  const inputProps = (name: keyof Values, options?: { type: "checkbox" }) => ({
+    ...form.getInputProps(name, options),
+    ...(mutation.isPending && { onChange: () => {} }),
   });
   const isFieldError = mutation.error instanceof ApiError && Object.keys(mutation.error.fields).length > 0;
 
@@ -157,33 +162,35 @@ export function OrnamentForm({ ornament, onSaved }: Props) {
   return (
     <form
       noValidate
+      className="ornament-form"
+      aria-busy={mutation.isPending}
       onSubmit={(event) => {
         event.preventDefault();
         submit(false);
       }}
     >
       <Stack>
-        <PhotoField photoId={ornament?.photoId ?? null} change={photo} onChange={setPhoto} />
-        <TextInput label="Name" required maxLength={200} autoComplete="off" {...form.getInputProps("name")} />
-        <TextInput label="Year" inputMode="numeric" autoComplete="off" {...form.getInputProps("year")} />
+        <PhotoField photoId={ornament?.photoId ?? null} change={photo} disabled={mutation.isPending} onChange={setPhoto} />
+        <TextInput label="Name" required maxLength={200} autoComplete="off" {...inputProps("name")} />
+        <TextInput label="Year" inputMode="numeric" autoComplete="off" {...inputProps("year")} />
         <Autocomplete label="Series" maxLength={200} autoComplete="off"
           description={isNewSeries ? `“${series.trim()}” will be a new series.` : "Leave empty for a one-off."}
           data={allSeries.filter((known) => known.ornamentCount > 0).map((known) => known.name)}
-          {...form.getInputProps("series")} />
+          {...inputProps("series")} />
         {hasSeries && (
           <>
             <TextInput label="Number in series" inputMode="numeric" autoComplete="off"
-              {...form.getInputProps("numberInSeries")} />
-            <Switch label="Special edition" {...form.getInputProps("isSpecialEdition", { type: "checkbox" })} />
+              {...inputProps("numberInSeries")} />
+            <Switch label="Special edition" {...inputProps("isSpecialEdition", { type: "checkbox" })} />
           </>
         )}
         {hasSeries && isSpecialEdition && (
           <TextInput label="Edition name" placeholder="Such as Repaint" maxLength={100} autoComplete="off"
-            {...form.getInputProps("editionName")} />
+            {...inputProps("editionName")} />
         )}
         <TextInput label="Item number" description="Hallmark’s code, often on the box." maxLength={50}
-          autoComplete="off" autoCapitalize="characters" {...form.getInputProps("itemNumber")} />
-        <Textarea label="Notes" rows={3} maxLength={4000} {...form.getInputProps("notes")} />
+          autoComplete="off" autoCapitalize="characters" {...inputProps("itemNumber")} />
+        <Textarea label="Notes" rows={3} maxLength={4000} {...inputProps("notes")} />
 
         {mutation.isError && !isFieldError && (
           <div ref={errorRef} tabIndex={-1} style={{ outline: "none" }}>

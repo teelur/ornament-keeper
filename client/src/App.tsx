@@ -1,19 +1,20 @@
 import { Container, MantineProvider, Modal, Text } from "@mantine/core";
 import { Notifications } from "@mantine/notifications";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { RouterProvider } from "react-router";
 import { ErrorMessage, Loading } from "./components/Status";
 import { SignInForm } from "./components/SignInForm";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
 import { SignInPage } from "./pages/SignInPage";
-import { userQuery } from "./queries";
+import { followSession, userQuery } from "./queries";
 import { setPasswordPath, type createAppRouter } from "./routes";
 import { theme } from "./theme";
 
 type Router = ReturnType<typeof createAppRouter>;
 
 export function App({ queryClient, router }: { queryClient: QueryClient; router: Router }) {
+  useEffect(() => followSession(queryClient), [queryClient]);
   return (
     <MantineProvider theme={theme}>
       <QueryClientProvider client={queryClient}>

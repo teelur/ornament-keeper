@@ -1,7 +1,7 @@
 import { notifications } from "@mantine/notifications";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterAll, beforeEach, describe, expect, test } from "vitest";
 import { App } from "./App";
 import { fakeApi } from "./fake-api";
 import { createQueryClient } from "./queries";
@@ -73,6 +73,42 @@ describe("signing in", () => {
     await press("Save");
     await heading("My ornaments");
     expect(api.ornaments[0]).toMatchObject({ name: "Lamplight Library" });
+  });
+});
+
+describe("other tabs", () => {
+  const otherTab = new BroadcastChannel("session");
+  afterAll(() => otherTab.close());
+
+  test("signing out there hides the collection here", async () => {
+    fakeApi({ ornaments: [dogHouse] });
+    open();
+    await screen.findByText(dogHouse.name);
+    otherTab.postMessage("signed out");
+    expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+    expect(screen.queryByText(dogHouse.name)).not.toBeInTheDocument();
+  });
+
+  test("someone else signing in there replaces the collection and anything typed here", async () => {
+    const api = fakeApi();
+    open("/add");
+    await user.type(await field(/^Name/), "Half done");
+    api.username = "aunt";
+    otherTab.postMessage("signed in");
+    await waitFor(async () => expect(await field(/^Name/)).toHaveValue(""));
+  });
+
+  test("the same person signing in there keeps what was typed here", async () => {
+    const api = fakeApi();
+    open("/add");
+    await user.type(await field(/^Name/), "Half done");
+    api.signedIn = false;
+    await press("Save");
+    await screen.findByRole("dialog", { name: "Sign in again" });
+    api.signedIn = true;
+    otherTab.postMessage("signed in");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await field(/^Name/)).toHaveValue("Half done");
   });
 });
 
@@ -169,6 +205,35 @@ describe("adding", () => {
     expect(api.ornaments).toHaveLength(1);
   });
 
+  test("does not add a second one when the answer to the first try is lost", async () => {
+    const api = fakeApi();
+    open("/add");
+    await user.type(await field(/^Name/), "Santa");
+    api.losesNextAnswer = true;
+    await press("Save");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Check your connection");
+    await user.type(await field(/^Name/), " again");
+    await press("Save");
+    await heading("My ornaments");
+    expect(api.ornaments.map(({ name }) => name)).toEqual(["Santa again"]);
+  });
+
+  test("ignores changes while saving, since they would be lost", async () => {
+    const api = fakeApi();
+    open("/add");
+    await user.type(await field(/^Name/), "Santa");
+    let release = () => {};
+    api.hold = new Promise((resolve) => (release = resolve));
+    await press("Save");
+    await waitFor(() => expect(api.changes).toHaveLength(1));
+    await user.type(await field(/^Name/), " and more");
+    expect(await field(/^Name/)).toHaveValue("Santa");
+    expect(screen.getByRole("button", { name: "Add a photo" })).toBeDisabled();
+    release();
+    await heading("My ornaments");
+    expect(api.ornaments[0]!.name).toBe("Santa");
+  });
+
   test("moves to the message when saving before another one fails", async () => {
     const api = fakeApi();
     open("/add");
@@ -254,6 +319,19 @@ describe("managing users", () => {
     await press("Done");
     expect(await card("aunt")).toHaveTextContent("No password yet");
     expect(api.changes.at(-1)!.body).toEqual({ username: "aunt" });
+  });
+
+  test("names the added user on the link, whatever is typed meanwhile", async () => {
+    const api = fakeApi({ accounts: [me] });
+    open("/users");
+    await press("Add a user");
+    await user.type(await field("Username"), "aunt");
+    let release = () => {};
+    api.hold = new Promise((resolve) => (release = resolve));
+    await press("Add user");
+    await user.type(await field("Username"), "ie");
+    release();
+    expect(await screen.findByText(/Send this link to aunt only/)).toBeInTheDocument();
   });
 
   test("makes a link for a forgotten password only after confirming", async () => {
@@ -476,6 +554,30 @@ describe("an ornament", () => {
       isSpecialEdition: false, editionName: null,
     });
   });
+
+  test("goes back to the collection after editing it straight from a link", async () => {
+    fakeApi({ ornaments: [dogHouse] });
+    open("/ornaments/ornament-0/edit");
+    await user.type(await field(/^Name/), "!");
+    await press("Save");
+    await heading(`${dogHouse.name}!`);
+    await press("‹ Back");
+    await heading("My ornaments");
+  });
+
+  test("cannot be edited from an old copy when the latest one does not load", async () => {
+    const api = fakeApi({ ornaments: [dogHouse] });
+    open("/ornaments/ornament-0");
+    await heading(dogHouse.name);
+    api.offline = true;
+    await user.click(screen.getByRole("link", { name: "Edit" }));
+    const retry = await screen.findByRole("button", { name: "Try again" }, { timeout: 6000 });
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    api.offline = false;
+    api.ornaments[0]!.name = "Renamed elsewhere";
+    await user.click(retry);
+    expect(await field(/^Name/)).toHaveValue("Renamed elsewhere");
+  }, 10_000);
 
   test("is deleted only after confirming", async () => {
     const api = fakeApi({ ornaments: [dogHouse] });

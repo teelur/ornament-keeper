@@ -8,7 +8,7 @@ import { api, describeError, hasStatus } from "../api";
 import { FilterBar } from "../components/FilterBar";
 import { OrnamentGrid } from "../components/OrnamentGrid";
 import { ErrorMessage, Loading } from "../components/Status";
-import { forgetCollection, ornamentsQuery, userQuery } from "../queries";
+import { endSession, ornamentsQuery, userQuery } from "../queries";
 import { noFilters, sortNames, toParams, useFilters, type Filters } from "../useFilters";
 
 export function HomePage() {
@@ -145,8 +145,7 @@ function SignOutButton() {
       }),
     onSuccess: async () => {
       await navigate("/", { replace: true }); // Clears the filters for whoever signs in next.
-      client.setQueryData(userQuery.queryKey, null);
-      forgetCollection(client);
+      endSession(client);
     },
     onError: (error) => notifications.show({ color: "red", title: "Still signed in", message: describeError(error) }),
   });
