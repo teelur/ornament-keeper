@@ -19,6 +19,9 @@ public class Ornament
     public string? EditionName { get; set; }
     public string? ItemNumber { get; set; }
     public string? Notes { get; set; }
+
+    /// <summary>Names the files in photo storage. Changes whenever the photo does.</summary>
+    public Guid? PhotoId { get; set; }
     public DateTimeOffset AddedAt { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

@@ -15,6 +15,7 @@ public record OrnamentResponse(
     string? EditionName,
     string? ItemNumber,
     string? Notes,
+    Guid? PhotoId,
     DateTimeOffset AddedAt,
     DateTimeOffset UpdatedAt
 )
@@ -32,6 +33,7 @@ public record OrnamentResponse(
             ornament.EditionName,
             ornament.ItemNumber,
             ornament.Notes,
+            ornament.PhotoId,
             ornament.AddedAt,
             ornament.UpdatedAt
         );

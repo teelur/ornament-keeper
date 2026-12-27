@@ -18,6 +18,9 @@ FROM mcr.microsoft.com/dotnet/aspnet:11.0
 WORKDIR /app
 COPY --from=server /publish ./
 COPY --from=client /client/dist ./wwwroot
+# A new volume mounted here takes over this owner, so the app can write to it.
+RUN mkdir /photos && chown $APP_UID /photos
+ENV Photos__Path=/photos
 USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "OrnamentKeeper.Api.dll"]

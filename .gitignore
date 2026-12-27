@@ -56,6 +56,9 @@ CodeCoverage/
 TestResult.xml
 nunit-*.xml
 
+# Photos uploaded during development
+server/OrnamentKeeper.Api/photos/
+
 # Node and Yarn
 .yarn/
 node_modules/

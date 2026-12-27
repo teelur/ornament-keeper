@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using OrnamentKeeper.Api.Data;
+using OrnamentKeeper.Api.Photos;
 
 namespace OrnamentKeeper.Api.Ornaments;
 
@@ -104,12 +105,21 @@ public static class OrnamentEndpoints
         return Results.Ok(await FindAsync(id, collection));
     }
 
-    private static async Task<IResult> DeleteAsync(Guid id, CurrentCollection collection)
+    private static async Task<IResult> DeleteAsync(
+        Guid id,
+        CurrentCollection collection,
+        IPhotoStorage photos,
+        ILogger<PhotoProcessor> logger
+    )
     {
-        var deleted = await (await collection.GetOrnamentsAsync())
-            .Where(ornament => ornament.Id == id)
-            .ExecuteDeleteAsync();
-        return deleted == 0 ? Results.NotFound() : Results.NoContent();
+        var ornament = (await collection.GetOrnamentsAsync()).Where(o => o.Id == id);
+        var photoId = await ornament.Select(o => o.PhotoId).SingleOrDefaultAsync();
+        if (await ornament.ExecuteDeleteAsync() == 0)
+        {
+            return Results.NotFound();
+        }
+        photos.TryDelete(photoId, logger);
+        return Results.NoContent();
     }
 
     private static async Task<OrnamentResponse?> FindAsync(Guid id, CurrentCollection collection) =>

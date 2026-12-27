@@ -14,6 +14,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public PostgreSqlContainer Database { get; } = new PostgreSqlBuilder("postgres:18").Build();
 
+    public string PhotoFolder { get; } = Directory.CreateTempSubdirectory("ornament-photos-").FullName;
+
     public ApiFactory() => ClientOptions.BaseAddress = new Uri("https://localhost");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -21,6 +23,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // Production settings, so the tests cover the real cookie rules.
         builder.UseEnvironment("Production");
         builder.UseSetting("ConnectionStrings:Default", Database.GetConnectionString());
+        builder.UseSetting("Photos:Path", PhotoFolder);
         // Check on every request whether a session has been ended, instead of once a minute.
         builder.ConfigureTestServices(services =>
             services.PostConfigure<SecurityStampValidatorOptions>(options =>
@@ -53,5 +56,6 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await DisposeAsync();
         await Database.DisposeAsync();
+        Directory.Delete(PhotoFolder, recursive: true);
     }
 }

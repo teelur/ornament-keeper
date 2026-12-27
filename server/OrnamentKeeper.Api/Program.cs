@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using OrnamentKeeper.Api.Accounts;
 using OrnamentKeeper.Api.Data;
 using OrnamentKeeper.Api.Ornaments;
+using OrnamentKeeper.Api.Photos;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -16,6 +17,8 @@ builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 builder.AddAccounts();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CurrentCollection>();
+builder.Services.AddSingleton<IPhotoStorage, FilePhotoStorage>();
+builder.Services.AddSingleton<PhotoProcessor>();
 
 var isCommand = AccountCommands.IsCommand(args);
 if (isCommand)
@@ -51,6 +54,7 @@ var api = app.MapGroup("/api").RequireAuthorization();
 api.MapAuthEndpoints();
 api.MapOrnamentEndpoints();
 api.MapSeriesEndpoints();
+api.MapPhotoEndpoints();
 
 api.MapHealthChecks(
     "/health",
