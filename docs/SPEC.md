@@ -110,7 +110,9 @@ type them, and none is needed to identify or filter an ornament. Artist is the
 first one to add if she cares about it.
 
 iPhones often save photos as HEIC, which many browsers cannot display. Uploads
-need to be converted to JPEG or WebP and resized.
+can be HEIC, JPEG, PNG, WebP or AVIF, up to 25 MB. The app turns them upright,
+converts them to WebP in two sizes (2048 and 640 pixels on the longest side),
+and removes the location and other hidden details. The original is not kept.
 
 ## Moving from the iPhone note
 
@@ -221,7 +223,9 @@ A rented VPS, chosen and set up by Tyler. The app needs from it:
 
 - Docker Compose, a domain, and HTTPS through a reverse proxy.
 - Only the reverse proxy is public. The database port is never published.
+- The reverse proxy must allow uploads of at least 25 MB.
 - Nightly backups of the database and photos together, to a different machine.
+  Photos are in their own Docker volume, `photos`.
 - One tested restore before she relies on the site instead of the note.
 
 ## Leaving room for a public product
