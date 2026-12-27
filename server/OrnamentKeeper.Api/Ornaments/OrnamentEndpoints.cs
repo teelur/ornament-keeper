@@ -12,6 +12,7 @@ public static class OrnamentEndpoints
         var ornaments = api.MapGroup("/ornaments");
         ornaments.MapGet("/", ListAsync);
         ornaments.MapGet("/years", ListYearsAsync);
+        ornaments.MapGet("/owners", ListOwnersAsync);
         ornaments.MapPost("/", AddAsync);
         ornaments.MapGet("/{id:guid}", GetAsync);
         ornaments.MapPut("/{id:guid}", EditAsync);
@@ -47,6 +48,39 @@ public static class OrnamentEndpoints
             .OrderDescending()
             .ToListAsync();
 
+    /// <summary>The owners already used. Names that differ only in capitals count as one.</summary>
+    private static async Task<List<string>> ListOwnersAsync(CurrentCollection collection) =>
+        await KnownOwnersAsync(collection);
+
+    private static async Task<List<string>> KnownOwnersAsync(CurrentCollection collection) =>
+        (
+            await (await collection.GetOrnamentsAsync())
+                .Where(ornament => ornament.Owner != null)
+                .Select(ornament => ornament.Owner!)
+                .Distinct()
+                .ToListAsync()
+        )
+            .GroupBy(owner => owner, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.Key)
+            .OrderBy(owner => owner, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    /// <summary>Uses the spelling an owner already has, so that one person is not split across spellings.</summary>
+    private static async Task<OrnamentInput> UseKnownOwnerAsync(
+        OrnamentInput input,
+        CurrentCollection collection
+    )
+    {
+        if (input.Owner is null)
+        {
+            return input;
+        }
+        var known = (await KnownOwnersAsync(collection)).FirstOrDefault(owner =>
+            string.Equals(owner, input.Owner, StringComparison.OrdinalIgnoreCase)
+        );
+        return known is null ? input : input with { Owner = known };
+    }
+
     /// <summary>Adds an ornament, or updates it when an earlier try already added it.</summary>
     private static async Task<IResult> AddAsync(
         OrnamentInput input,
@@ -54,7 +88,7 @@ public static class OrnamentEndpoints
         AppDbContext db
     )
     {
-        input = input.Clean();
+        input = await UseKnownOwnerAsync(input.Clean(), collection);
         var errors = await ValidateAsync(input, collection);
         if (errors.Count > 0)
         {
@@ -104,7 +138,7 @@ public static class OrnamentEndpoints
             return Results.NotFound();
         }
 
-        input = input.Clean();
+        input = await UseKnownOwnerAsync(input.Clean(), collection);
         var errors = await ValidateAsync(input, collection);
         if (errors.Count > 0)
         {

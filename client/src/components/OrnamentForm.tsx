@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router";
 import { api, ApiError, createId, describeError, type Ornament, type OrnamentInput } from "../api";
-import { ornamentQuery, seriesQuery } from "../queries";
+import { ornamentQuery, ownersQuery, seriesQuery } from "../queries";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PhotoField, type PhotoChange } from "./PhotoField";
 import { ErrorMessage } from "./Status";
@@ -18,6 +18,8 @@ const toValues = (ornament?: Ornament) => ({
   isSpecialEdition: ornament?.isSpecialEdition ?? false,
   editionName: ornament?.editionName ?? "",
   itemNumber: ornament?.itemNumber ?? "",
+  price: ornament?.price?.toString() ?? "",
+  owner: ornament?.owner ?? "",
   notes: ornament?.notes ?? "",
 });
 
@@ -50,6 +52,8 @@ async function save(values: Values, id: string, isNew: boolean) {
     isSpecialEdition,
     editionName: isSpecialEdition ? values.editionName : null,
     itemNumber: values.itemNumber,
+    price: values.price.trim() ? Number(values.price) : null,
+    owner: values.owner,
     notes: values.notes,
   };
   return isNew ? api.addOrnament(id, input) : api.editOrnament(id, input);
@@ -75,6 +79,7 @@ interface Props {
 export function OrnamentForm({ ornament, onSaved }: Props) {
   const client = useQueryClient();
   const { data: allSeries = [] } = useQuery(seriesQuery);
+  const { data: allOwners = [] } = useQuery(ownersQuery);
   const isDone = useRef(false);
   // Chosen here, so trying again after losing the connection does not add the ornament twice.
   const [id, setId] = useState(() => ornament?.id ?? createId());
@@ -85,6 +90,8 @@ export function OrnamentForm({ ornament, onSaved }: Props) {
     validate: {
       name: (value) => (value.trim() ? null : "Enter a name."),
       year: (value) => (/^([1-9]\d{3})?$/.test(value.trim()) ? null : "Enter a four-digit year."),
+      price: (value) =>
+        /^(\d{1,6}(\.\d{1,2})?)?$/.test(value.trim()) ? null : "Enter a price from 0 to 999,999.99, with no more than two decimals.",
       numberInSeries: (value, values) =>
         !values.series.trim() || /^([1-9]\d{0,8})?$/.test(value.trim()) ? null : "Enter a number of 1 or more.",
     },
@@ -103,6 +110,7 @@ export function OrnamentForm({ ornament, onSaved }: Props) {
     onSettled: () => {
       client.invalidateQueries({ queryKey: ["ornaments"] });
       client.invalidateQueries({ queryKey: seriesQuery.queryKey });
+      client.invalidateQueries({ queryKey: ownersQuery.queryKey });
     },
     onSuccess: (saved, { addAnother }) => {
       client.setQueryData(ornamentQuery(saved.id).queryKey, saved);
@@ -190,6 +198,10 @@ export function OrnamentForm({ ornament, onSaved }: Props) {
         )}
         <TextInput label="Item number" description="Hallmark’s code, often on the box." maxLength={50}
           autoComplete="off" autoCapitalize="characters" {...inputProps("itemNumber")} />
+        <TextInput label="Price" description="What you paid, in dollars." placeholder="0.00" inputMode="decimal"
+          autoComplete="off" {...inputProps("price")} />
+        <Autocomplete label="Owner" description="Whose ornament it is, if not yours." maxLength={100}
+          autoComplete="off" data={allOwners} {...inputProps("owner")} />
         <Textarea label="Notes" rows={3} maxLength={4000} {...inputProps("notes")} />
 
         {mutation.isError && !isFieldError && (

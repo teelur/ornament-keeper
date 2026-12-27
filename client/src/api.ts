@@ -13,6 +13,9 @@ export interface Ornament {
   isSpecialEdition: boolean;
   editionName: string | null;
   itemNumber: string | null;
+  /** Dollars, with up to two decimals. */
+  price: number | null;
+  owner: string | null;
   notes: string | null;
   photoId: string | null;
 }
@@ -100,6 +103,7 @@ export const api = {
 
   listOrnaments: (params: URLSearchParams) => request<OrnamentPage>("GET", `/ornaments?${params}`),
   listYears: () => request<number[]>("GET", "/ornaments/years"),
+  listOwners: () => request<string[]>("GET", "/ornaments/owners"),
   getOrnament: (id: string) => request<Ornament>("GET", `/ornaments/${id}`),
   /** Sending the same ID again updates the ornament instead of adding another. */
   addOrnament: (id: string, input: OrnamentInput) => request<Ornament>("POST", "/ornaments", { ...input, id }),

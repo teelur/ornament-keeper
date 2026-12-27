@@ -162,6 +162,10 @@ public class OrnamentTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
             (new { name = "A", seriesId = Guid.NewGuid() }, "seriesId"),
             (new { name = "A", itemNumber = new string('1', 51) }, "itemNumber"),
             (new { name = "A", notes = new string('n', 4001) }, "notes"),
+            (new { name = "A", owner = new string('o', 101) }, "owner"),
+            (new { name = "A", price = -1 }, "price"),
+            (new { name = "A", price = 1000000 }, "price"),
+            (new { name = "A", price = 1.234 }, "price"),
         ];
 
         foreach (var (ornament, field) in cases)
@@ -322,6 +326,37 @@ public class OrnamentTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         var years = await _client.GetFromJsonAsync<List<int>>("/api/ornaments/years");
 
         Assert.Equal([2026, 2025], years!);
+    }
+
+    [Fact]
+    public async Task Owners_are_listed_once_in_name_order()
+    {
+        await Add(new { name = "Tree Topper", owner = "Tyler" });
+        await Add(new { name = "Bell", owner = "Sam" });
+        await Add(new { name = "Star", owner = "Tyler" });
+        await Add(new { name = "Plain" });
+
+        var owners = await _client.GetFromJsonAsync<List<string>>("/api/ornaments/owners");
+
+        Assert.Equal(["Sam", "Tyler"], owners!);
+    }
+
+    [Fact]
+    public async Task Owners_differing_only_in_capitals_are_saved_as_one()
+    {
+        await Add(new { name = "Tree Topper", owner = "Tyler" });
+        var star = await Add(new { name = "Star", owner = "tyler" });
+
+        Assert.Equal("Tyler", star.Owner);
+        Assert.Equal(["Tyler"], (await _client.GetFromJsonAsync<List<string>>("/api/ornaments/owners"))!);
+    }
+
+    [Fact]
+    public async Task Price_is_saved_in_dollars()
+    {
+        var added = await Add(new { name = "Bell", price = 12.5 });
+
+        Assert.Equal(12.5m, added.Price);
     }
 
     // Keeping accounts apart

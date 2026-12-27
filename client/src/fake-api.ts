@@ -28,7 +28,7 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
   };
   state.ornaments = (options.ornaments ?? []).map((ornament, i) => ({
     id: `ornament-${i}`, name: "Unnamed", year: null, series: null, numberInSeries: null,
-    isSpecialEdition: false, editionName: null, itemNumber: null, notes: null, photoId: null, ...ornament,
+    isSpecialEdition: false, editionName: null, itemNumber: null, price: null, owner: null, notes: null, photoId: null, ...ornament,
   }));
 
   const toOrnament = (id: string, { seriesId, ...rest }: OrnamentInput): Ornament => ({
@@ -97,6 +97,9 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
       return Response.json(found);
     }
 
+    if (path === "/ornaments/owners") {
+      return Response.json([...new Set(state.ornaments.flatMap(({ owner }) => owner ?? []))].sort());
+    }
     if (path === "/ornaments/years") {
       return Response.json([...new Set(state.ornaments.flatMap(({ year }) => year ?? []))].sort((a, b) => b - a));
     }
