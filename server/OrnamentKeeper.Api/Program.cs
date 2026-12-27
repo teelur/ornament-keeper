@@ -20,7 +20,7 @@ builder.Services.AddScoped<CurrentCollection>();
 builder.Services.AddSingleton<IPhotoStorage, FilePhotoStorage>();
 builder.Services.AddSingleton<PhotoProcessor>();
 
-var isCommand = AccountCommands.IsCommand(args);
+var isCommand = AccountCommands.IsCommand(args) || ImportCommand.IsCommand(args);
 if (isCommand)
 {
     builder.Logging.SetMinimumLevel(LogLevel.Warning).AddFilter("Microsoft", LogLevel.Warning);
@@ -34,6 +34,10 @@ await using (var scope = app.Services.CreateAsyncScope())
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
 
+if (ImportCommand.IsCommand(args))
+{
+    return await ImportCommand.RunAsync(args, app.Services, ImportCommand.OpenInput(), Console.Out);
+}
 if (isCommand)
 {
     return await AccountCommands.RunAsync(
