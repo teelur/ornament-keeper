@@ -113,8 +113,8 @@ dotnet ef migrations add <Name> --project server/OrnamentKeeper.Api --output-dir
 
 Publishing a GitHub release builds the image for `linux/amd64` and `linux/arm64`
 and pushes it to Docker Hub as `<username>/ornament-keeper`. Release tag `v1.2.3`
-is tagged `1.2.3`, `1.2`, and `latest`. A prerelease such as `v1.3.0-rc1` gets its
-version tags but not `latest`.
+is tagged `1.2.3`, `1.2`, and `1`. A prerelease such as `v1.3.0-rc1` gets only its
+full version tag, so it does not move `1.3` or `1`.
 
 One-time setup in the GitHub repository:
 
