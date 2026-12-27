@@ -60,15 +60,16 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Release tag v1.2.3 becomes the tags 1.2.3, 1.2, and latest.
+      # Release tag v1.2.3 becomes the tags 1.2.3, 1.2, and 1. A prerelease such as v1.3.0-rc1
+      # gets only its full version, so it does not move the shorter tags.
       - id: meta
         uses: docker/metadata-action@v6
         with:
           images: ${{ secrets.DOCKERHUB_USERNAME }}/ornament-keeper
           tags: |
             type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ !contains(github.ref_name, '-') }}
+            type=semver,pattern={{major}},enable=${{ !contains(github.ref_name, '-') }}
 
       - uses: docker/build-push-action@v7
         with:
