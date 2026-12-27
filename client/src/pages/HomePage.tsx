@@ -1,7 +1,7 @@
 import { Affix, Button, Center, CloseButton, Container, Group, NativeSelect, Text, TextInput, Title } from "@mantine/core";
 import { useDebouncedCallback, useIntersection } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
-import { keepPreviousData, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, describeError, hasStatus } from "../api";
@@ -12,6 +12,7 @@ import { forgetCollection, ornamentsQuery, userQuery } from "../queries";
 import { noFilters, sortNames, toParams, useFilters, type Filters } from "../useFilters";
 
 export function HomePage() {
+  const { data: user } = useQuery(userQuery);
   const { filters, change, isFiltered } = useFilters();
   const query = useInfiniteQuery({
     ...ornamentsQuery(toParams(filters).toString()),
@@ -49,7 +50,14 @@ export function HomePage() {
       <title>My ornaments - Ornament Keeper</title>
       <Group justify="space-between" wrap="nowrap" align="flex-start">
         <Title order={1}>My ornaments</Title>
-        <SignOutButton />
+        <Group gap={0} wrap="nowrap">
+          {user?.isAdmin && (
+            <Button component={Link} to="/users" variant="subtle" px="xs">
+              Users
+            </Button>
+          )}
+          <SignOutButton />
+        </Group>
       </Group>
 
       {isEmpty ? (

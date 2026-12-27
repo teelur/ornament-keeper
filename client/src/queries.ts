@@ -3,6 +3,7 @@ import { api, ApiError, hasStatus } from "./api";
 
 export interface User {
   email: string;
+  isAdmin: boolean;
   /** The session ended while the app was open. The current screen stays, so nothing typed is lost. */
   expired: boolean;
 }
@@ -19,6 +20,8 @@ export const userQuery = queryOptions({
   },
   staleTime: Infinity,
 });
+
+export const accountsQuery = queryOptions({ queryKey: ["accounts"], queryFn: api.listAccounts });
 
 export const seriesQuery = queryOptions({ queryKey: ["series"], queryFn: api.listSeries });
 

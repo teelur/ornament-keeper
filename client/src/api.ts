@@ -21,6 +21,14 @@ export interface OrnamentInput extends Omit<Ornament, "id" | "series" | "photoId
   seriesId: string | null;
 }
 
+/** Someone who can sign in, as admins see them. */
+export interface Account {
+  id: string;
+  email: string;
+  isAdmin: boolean;
+  ornamentCount: number;
+}
+
 export interface OrnamentPage {
   items: Ornament[];
   total: number;
@@ -71,7 +79,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const api = {
   signIn: (email: string, password: string) => request<void>("POST", "/auth/sign-in", { email, password }),
   signOut: () => request<void>("POST", "/auth/sign-out"),
-  getUser: () => request<{ email: string }>("GET", "/auth/me"),
+  getUser: () => request<{ email: string; isAdmin: boolean }>("GET", "/auth/me"),
+
+  listAccounts: () => request<Account[]>("GET", "/users"),
+  addAccount: (email: string, password: string) => request<void>("POST", "/users", { email, password }),
+  resetPassword: (id: string, password: string) => request<void>("PUT", `/users/${id}/password`, { password }),
+  removeAccount: (id: string) => request<void>("DELETE", `/users/${id}`),
 
   listSeries: () => request<Series[]>("GET", "/series"),
   /** Returns the existing series when there already is one with this name. */

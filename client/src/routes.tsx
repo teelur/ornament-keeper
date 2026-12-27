@@ -4,6 +4,7 @@ import { EditPage } from "./pages/EditPage";
 import { HomePage } from "./pages/HomePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { OrnamentPage } from "./pages/OrnamentPage";
+import { UsersPage } from "./pages/UsersPage";
 
 function Layout() {
   return (
@@ -23,6 +24,7 @@ export const createAppRouter = () =>
         { path: "/add", element: <AddPage /> },
         { path: "/ornaments/:id", element: <OrnamentPage /> },
         { path: "/ornaments/:id/edit", element: <EditPage /> },
+        { path: "/users", element: <UsersPage /> },
         { path: "*", element: <NotFoundPage /> },
       ],
     },

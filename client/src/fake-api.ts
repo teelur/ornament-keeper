@@ -1,11 +1,15 @@
 import { vi } from "vitest";
-import type { Ornament, OrnamentInput, Series } from "./api";
+import type { Account, Ornament, OrnamentInput, Series } from "./api";
 
 /** A small stand-in for the API that remembers changes, so tests can use whole screens. */
-export function fakeApi(options: { signedIn?: boolean; ornaments?: Partial<Ornament>[]; series?: string[] } = {}) {
+export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Account>[]; ornaments?: Partial<Ornament>[]; series?: string[] } = {}) {
   const state = {
     signedIn: options.signedIn ?? true,
     offline: false,
+    /** Having any makes the signed-in person an admin. */
+    accounts: (options.accounts ?? []).map((account, i): Account => ({
+      id: `account-${i}`, email: "mom@example.com", isAdmin: false, ornamentCount: 0, ...account,
+    })),
     /** Uploads fail with this message. */
     photoProblem: null as string | null,
     /** Returned once by the next change, instead of making it. */
@@ -41,7 +45,9 @@ export function fakeApi(options: { signedIn?: boolean; ornaments?: Partial<Ornam
       return empty(204);
     }
     if (!state.signedIn) return empty(401);
-    if (path === "/auth/me") return Response.json({ email: "mom@example.com" });
+    if (path === "/auth/me") {
+      return Response.json({ email: "mom@example.com", isAdmin: state.accounts.length > 0 });
+    };
 
     if (method !== "GET") {
       state.changes.push({ method, path, body, headers: init.headers as Record<string, string> });
@@ -53,6 +59,16 @@ export function fakeApi(options: { signedIn?: boolean; ornaments?: Partial<Ornam
     }
     if (path === "/auth/sign-out") {
       state.signedIn = false;
+      return empty(204);
+    }
+
+    if (path === "/users") {
+      if (method === "GET") return Response.json(state.accounts);
+      state.accounts.push({ id: `account-${state.accounts.length}`, email: body.email, isAdmin: false, ornamentCount: 0 });
+      return empty(204);
+    }
+    if (path.startsWith("/users/")) {
+      if (method === "DELETE") state.accounts = state.accounts.filter(({ id }) => path !== `/users/${id}`);
       return empty(204);
     }
 

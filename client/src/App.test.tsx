@@ -195,6 +195,69 @@ describe("adding", () => {
   });
 });
 
+describe("managing users", () => {
+  const me = { isAdmin: true, ornamentCount: 1 };
+  const aunt = { email: "aunt@example.com", ornamentCount: 214 };
+  const card = (name: string) => screen.findByRole("listitem", { name });
+
+  test("is only offered to admins", async () => {
+    fakeApi();
+    open();
+    await screen.findByRole("button", { name: "Sign out" });
+    expect(screen.queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
+  });
+
+  test("shows nothing to others who open the page", async () => {
+    fakeApi();
+    open("/users");
+    expect(await screen.findByRole("heading", { level: 1 })).not.toHaveTextContent("Users");
+  });
+
+  test("adds a user, and explains mistakes next to the field", async () => {
+    const api = fakeApi({ accounts: [me] });
+    open();
+    await user.click(await screen.findByRole("link", { name: "Users" }));
+    await press("Add a user");
+    await user.type(await field("Email"), "aunt@example.com");
+    await user.type(await field("Password"), "short");
+    api.nextProblem = { status: 400, body: { errors: { password: ["Use at least 12 characters."] } } };
+    await press("Add user");
+    await waitFor(async () => expect(await field("Password")).toBeInvalid());
+    expect(screen.getByText("Use at least 12 characters.")).toBeInTheDocument();
+
+    await user.type(await field("Password"), " but longer now");
+    await press("Add user");
+    expect(await card("aunt@example.com")).toHaveTextContent("0 ornaments");
+    expect(api.changes.at(-1)!.body).toEqual({ email: "aunt@example.com", password: "short but longer now" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  test("resets a password", async () => {
+    const api = fakeApi({ accounts: [me, aunt] });
+    open("/users");
+    await user.click(within(await card(aunt.email)).getByRole("button", { name: "Reset password" }));
+    await user.type(await field("New password"), "wooden sleigh bells");
+    await press("Change password");
+    expect(await screen.findByText("Password changed")).toBeInTheDocument();
+    expect(api.changes).toMatchObject([
+      { method: "PUT", path: "/users/account-1/password", body: { password: "wooden sleigh bells" } },
+    ]);
+  });
+
+  test("removes someone else only after confirming", async () => {
+    const api = fakeApi({ accounts: [me, aunt] });
+    open("/users");
+    expect(within(await card("mom@example.com")).queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
+    await user.click(within(await card(aunt.email)).getByRole("button", { name: "Remove" }));
+    const dialog = await screen.findByRole("dialog", { name: "Remove this user?" });
+    expect(dialog).toHaveTextContent("All 214 of their ornaments and photos will be deleted too.");
+    expect(api.changes).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(screen.queryByRole("listitem", { name: aunt.email })).not.toBeInTheDocument());
+    expect(api.accounts).toHaveLength(1);
+  });
+});
+
 describe("photos", () => {
   const photo = (size = 10) => new File([new Uint8Array(size)], "santa.heic", { type: "image/heic" });
   const choose = async (file: File) => {
