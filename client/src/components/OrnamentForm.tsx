@@ -18,6 +18,8 @@ const toValues = (ornament?: Ornament) => ({
   isSpecialEdition: ornament?.isSpecialEdition ?? false,
   editionName: ornament?.editionName ?? "",
   itemNumber: ornament?.itemNumber ?? "",
+  price: ornament?.price?.toString() ?? "",
+  owner: ornament?.owner ?? "",
   notes: ornament?.notes ?? "",
 });
 
@@ -50,6 +52,8 @@ async function save(values: Values, id: string, isNew: boolean) {
     isSpecialEdition,
     editionName: isSpecialEdition ? values.editionName : null,
     itemNumber: values.itemNumber,
+    price: values.price.trim() ? Number(values.price) : null,
+    owner: values.owner,
     notes: values.notes,
   };
   return isNew ? api.addOrnament(id, input) : api.editOrnament(id, input);
@@ -85,6 +89,8 @@ export function OrnamentForm({ ornament, onSaved }: Props) {
     validate: {
       name: (value) => (value.trim() ? null : "Enter a name."),
       year: (value) => (/^([1-9]\d{3})?$/.test(value.trim()) ? null : "Enter a four-digit year."),
+      price: (value) =>
+        /^(\d{1,6}(\.\d{1,2})?)?$/.test(value.trim()) ? null : "Enter a price from 0 to 999,999.99, with no more than two decimals.",
       numberInSeries: (value, values) =>
         !values.series.trim() || /^([1-9]\d{0,8})?$/.test(value.trim()) ? null : "Enter a number of 1 or more.",
     },
@@ -190,6 +196,10 @@ export function OrnamentForm({ ornament, onSaved }: Props) {
         )}
         <TextInput label="Item number" description="Hallmark’s code, often on the box." maxLength={50}
           autoComplete="off" autoCapitalize="characters" {...inputProps("itemNumber")} />
+        <TextInput label="Price" description="What you paid, in dollars." placeholder="0.00" inputMode="decimal"
+          autoComplete="off" {...inputProps("price")} />
+        <TextInput label="Owner" description="Whose ornament it is, if not yours." maxLength={100}
+          autoComplete="off" {...inputProps("owner")} />
         <Textarea label="Notes" rows={3} maxLength={4000} {...inputProps("notes")} />
 
         {mutation.isError && !isFieldError && (

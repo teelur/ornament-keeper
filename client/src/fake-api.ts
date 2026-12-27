@@ -28,7 +28,7 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
   };
   state.ornaments = (options.ornaments ?? []).map((ornament, i) => ({
     id: `ornament-${i}`, name: "Unnamed", year: null, series: null, numberInSeries: null,
-    isSpecialEdition: false, editionName: null, itemNumber: null, notes: null, photoId: null, ...ornament,
+    isSpecialEdition: false, editionName: null, itemNumber: null, price: null, owner: null, notes: null, photoId: null, ...ornament,
   }));
 
   const toOrnament = (id: string, { seriesId, ...rest }: OrnamentInput): Ornament => ({

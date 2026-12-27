@@ -13,6 +13,9 @@ export interface Ornament {
   isSpecialEdition: boolean;
   editionName: string | null;
   itemNumber: string | null;
+  /** Dollars, with up to two decimals. */
+  price: number | null;
+  owner: string | null;
   notes: string | null;
   photoId: string | null;
 }

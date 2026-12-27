@@ -11,7 +11,9 @@ public record OrnamentInput(
     bool IsSpecialEdition,
     string? EditionName,
     string? ItemNumber,
-    string? Notes
+    string? Notes,
+    decimal? Price = null,
+    string? Owner = null
 )
 {
     /// <summary>
@@ -27,6 +29,7 @@ public record OrnamentInput(
             Name = Clean(Name),
             EditionName = Clean(EditionName),
             ItemNumber = Clean(ItemNumber),
+            Owner = Clean(Owner),
             Notes = Clean(Notes),
         };
 
@@ -49,7 +52,13 @@ public record OrnamentInput(
         CheckLength("name", Name, Ornament.NameMaxLength);
         CheckLength("editionName", EditionName, Ornament.EditionNameMaxLength);
         CheckLength("itemNumber", ItemNumber, Ornament.ItemNumberMaxLength);
+        CheckLength("owner", Owner, Ornament.OwnerMaxLength);
         CheckLength("notes", Notes, Ornament.NotesMaxLength);
+
+        if (Price is < 0 or >= 1_000_000 || (Price is { } price && decimal.Round(price, 2) != price))
+        {
+            errors["price"] = ["Enter a price from 0 to 999,999.99, with no more than two decimals."];
+        }
 
         if (Year is < 1000 or > 9999)
         {
@@ -93,6 +102,8 @@ public record OrnamentInput(
         ornament.IsSpecialEdition = IsSpecialEdition;
         ornament.EditionName = EditionName;
         ornament.ItemNumber = ItemNumber;
+        ornament.Price = Price;
+        ornament.Owner = Owner;
         ornament.Notes = Notes;
     }
 }

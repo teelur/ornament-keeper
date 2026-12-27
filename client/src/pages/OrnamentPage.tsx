@@ -49,6 +49,8 @@ function Details({ ornament }: { ornament: Ornament }) {
     ["Series", ornament.series?.name ?? "One-off"],
     ["Number in series", ornament.numberInSeries],
     ["Item number", ornament.itemNumber],
+    ["Price", ornament.price === null ? null : `$${ornament.price.toFixed(2)}`],
+    ["Owner", ornament.owner],
     ["Notes", ornament.notes],
   ].filter(([, value]) => value !== null);
 

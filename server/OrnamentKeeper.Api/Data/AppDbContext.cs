@@ -43,6 +43,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             ornament.Property(o => o.Name).HasMaxLength(Ornament.NameMaxLength);
             ornament.Property(o => o.EditionName).HasMaxLength(Ornament.EditionNameMaxLength);
             ornament.Property(o => o.ItemNumber).HasMaxLength(Ornament.ItemNumberMaxLength);
+            ornament.Property(o => o.Owner).HasMaxLength(Ornament.OwnerMaxLength);
+            ornament.Property(o => o.Price).HasPrecision(10, 2);
             ornament.Property(o => o.Notes).HasMaxLength(Ornament.NotesMaxLength);
 
             // Including the collection makes the database refuse a series from someone else's.
