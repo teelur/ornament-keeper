@@ -1,0 +1,136 @@
+using Microsoft.EntityFrameworkCore;
+using OrnamentKeeper.Api.Data;
+
+namespace OrnamentKeeper.Api.Ornaments;
+
+public static class OrnamentEndpoints
+{
+    public static void MapOrnamentEndpoints(this IEndpointRouteBuilder api)
+    {
+        var ornaments = api.MapGroup("/ornaments");
+        ornaments.MapGet("/", ListAsync);
+        ornaments.MapGet("/years", ListYearsAsync);
+        ornaments.MapPost("/", AddAsync);
+        ornaments.MapGet("/{id:guid}", GetAsync);
+        ornaments.MapPut("/{id:guid}", EditAsync);
+        ornaments.MapDelete("/{id:guid}", DeleteAsync);
+    }
+
+    private static async Task<IResult> ListAsync(
+        [AsParameters] OrnamentQuery query,
+        CurrentCollection collection
+    )
+    {
+        var errors = query.Validate();
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var matches = query.Filter(await collection.GetOrnamentsAsync());
+        var total = await matches.CountAsync();
+        var items = await query
+            .SortAndPage(matches)
+            .Select(OrnamentResponse.FromOrnament)
+            .ToListAsync();
+        return Results.Ok(new OrnamentPage(items, total, query.Page, query.PageSize));
+    }
+
+    /// <summary>The years to offer in the year filter, newest first.</summary>
+    private static async Task<List<int>> ListYearsAsync(CurrentCollection collection) =>
+        await (await collection.GetOrnamentsAsync())
+            .Where(ornament => ornament.Year != null)
+            .Select(ornament => ornament.Year!.Value)
+            .Distinct()
+            .OrderDescending()
+            .ToListAsync();
+
+    private static async Task<IResult> AddAsync(
+        OrnamentInput input,
+        CurrentCollection collection,
+        AppDbContext db
+    )
+    {
+        input = input.Clean();
+        var errors = await ValidateAsync(input, collection);
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var ornament = new Ornament
+        {
+            CollectionId = await collection.GetIdAsync(),
+            Name = input.Name!,
+        };
+        input.CopyTo(ornament);
+        db.Ornaments.Add(ornament);
+        await db.SaveChangesAsync();
+
+        return Results.Created(
+            $"/api/ornaments/{ornament.Id}",
+            await FindAsync(ornament.Id, collection)
+        );
+    }
+
+    private static async Task<IResult> GetAsync(Guid id, CurrentCollection collection) =>
+        await FindAsync(id, collection) is { } ornament ? Results.Ok(ornament) : Results.NotFound();
+
+    private static async Task<IResult> EditAsync(
+        Guid id,
+        OrnamentInput input,
+        CurrentCollection collection,
+        AppDbContext db
+    )
+    {
+        var ornament = await (await collection.GetOrnamentsAsync()).SingleOrDefaultAsync(o =>
+            o.Id == id
+        );
+        if (ornament is null)
+        {
+            return Results.NotFound();
+        }
+
+        input = input.Clean();
+        var errors = await ValidateAsync(input, collection);
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        input.CopyTo(ornament);
+        ornament.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+        return Results.Ok(await FindAsync(id, collection));
+    }
+
+    private static async Task<IResult> DeleteAsync(Guid id, CurrentCollection collection)
+    {
+        var deleted = await (await collection.GetOrnamentsAsync())
+            .Where(ornament => ornament.Id == id)
+            .ExecuteDeleteAsync();
+        return deleted == 0 ? Results.NotFound() : Results.NoContent();
+    }
+
+    private static async Task<OrnamentResponse?> FindAsync(Guid id, CurrentCollection collection) =>
+        await (await collection.GetOrnamentsAsync())
+            .Where(ornament => ornament.Id == id)
+            .Select(OrnamentResponse.FromOrnament)
+            .SingleOrDefaultAsync();
+
+    private static async Task<Dictionary<string, string[]>> ValidateAsync(
+        OrnamentInput input,
+        CurrentCollection collection
+    )
+    {
+        var errors = input.Validate();
+        if (
+            input.SeriesId is { } seriesId
+            && !await (await collection.GetSeriesAsync()).AnyAsync(series => series.Id == seriesId)
+        )
+        {
+            errors["seriesId"] = ["This series does not exist."];
+        }
+        return errors;
+    }
+}

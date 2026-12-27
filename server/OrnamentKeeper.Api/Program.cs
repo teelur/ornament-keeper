@@ -1,0 +1,78 @@
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.EntityFrameworkCore;
+using OrnamentKeeper.Api.Accounts;
+using OrnamentKeeper.Api.Data;
+using OrnamentKeeper.Api.Ornaments;
+
+var builder = WebApplication.CreateBuilder(args);
+
+var connectionString =
+    builder.Configuration.GetConnectionString("Default")
+    ?? throw new InvalidOperationException("Connection string 'Default' is not set.");
+
+builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
+
+builder.AddAccounts();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<CurrentCollection>();
+
+var isCommand = AccountCommands.IsCommand(args);
+if (isCommand)
+{
+    builder.Logging.SetMinimumLevel(LogLevel.Warning).AddFilter("Microsoft", LogLevel.Warning);
+}
+
+var app = builder.Build();
+
+// Fine while the app runs as a single instance. Move this to a deploy step before running several.
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+}
+
+if (isCommand)
+{
+    return await AccountCommands.RunAsync(
+        args,
+        app.Services,
+        AccountCommands.AskPassword,
+        Console.Out
+    );
+}
+
+app.UseStaticFiles();
+app.UseForgedRequestProtection();
+app.UseAuthentication();
+app.UseAuthorization();
+
+// Everything in the API needs a signed-in user unless it says otherwise.
+var api = app.MapGroup("/api").RequireAuthorization();
+api.MapAuthEndpoints();
+api.MapOrnamentEndpoints();
+api.MapSeriesEndpoints();
+
+api.MapHealthChecks(
+    "/health",
+    new HealthCheckOptions
+    {
+        ResponseWriter = (context, report) =>
+            context.Response.WriteAsJsonAsync(
+                new
+                {
+                    status = report.Status.ToString(),
+                    checks = report.Entries.ToDictionary(
+                        entry => entry.Key,
+                        entry => entry.Value.Status.ToString()
+                    ),
+                }
+            ),
+    }
+).AllowAnonymous();
+
+// Unknown API routes return 404. Every other unknown path loads the frontend, which does its own routing.
+app.MapFallback("/api/{**path}", () => Results.NotFound());
+app.MapFallbackToFile("index.html");
+
+app.Run();
+return 0;

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="OrnamentKeeper.Api/OrnamentKeeper.Api.csproj" />
+  <Project Path="OrnamentKeeper.Tests/OrnamentKeeper.Tests.csproj" />
+</Solution>
