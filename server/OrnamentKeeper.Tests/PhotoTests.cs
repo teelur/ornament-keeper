@@ -169,10 +169,14 @@ public class PhotoTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsyncL
             .Ornaments.Where(o => o.Id == _ornamentId)
             .ExecuteUpdateAsync(set => set.SetProperty(o => o.PhotoId, newer));
 
+        // PostgreSQL shows a transaction the same activity every time it asks, so this needs its own connection.
+        await using var watcherScope = factory.Services.CreateAsyncScope();
+        var watcher = watcherScope.ServiceProvider.GetRequiredService<AppDbContext>();
+
         // Reads the old photo, then waits for the transaction above.
         var removing = _client.DeleteAsync($"/api/ornaments/{_ornamentId}/photo");
         while (
-            await db.Database.SqlQuery<int>(
+            await watcher.Database.SqlQuery<int>(
                     $"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
                 ).SingleAsync() == 0
         )
