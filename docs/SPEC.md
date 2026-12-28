@@ -172,6 +172,7 @@ shadows. Tyler chose this design, called Evergreen, from three samples.
 
 | Part | Choice |
 |---|---|
+| Logo | An ornament in its keepsake box. The files are in `client/src/assets/logo` |
 | Font | Figtree, bundled with the app. Headings use weight 700 |
 | Base text size | 18px |
 | Page background | `#f6f2e9` |

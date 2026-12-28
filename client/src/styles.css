@@ -30,6 +30,13 @@ html {
   font-weight: 700;
 }
 
+.sign-in-logo {
+  display: block;
+  width: 15rem;
+  aspect-ratio: 424 / 222;
+  margin-inline: auto;
+}
+
 .add-button {
   box-shadow: 0 6px 20px rgb(24 58 35 / 0.35);
 }
