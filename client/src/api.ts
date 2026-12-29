@@ -34,6 +34,16 @@ export interface Account {
   ornamentCount: number;
 }
 
+/** One backup, waiting, running or done. */
+export interface BackupRun {
+  requestedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  succeeded: boolean | null;
+  storedBytes: number | null;
+  error: string | null;
+}
+
 export interface OrnamentPage {
   items: Ornament[];
   total: number;
@@ -96,6 +106,9 @@ export const api = {
   /** Also cancels the link the account had before. */
   createPasswordLink: (id: string) => request<{ token: string }>("POST", `/users/${id}/password-link`),
   removeAccount: (id: string) => request<void>("DELETE", `/users/${id}`),
+
+  getBackups: () => request<{ latest: BackupRun | null; lastSuccess: BackupRun | null }>("GET", "/backups"),
+  requestBackup: () => request<void>("POST", "/backups"),
 
   listSeries: () => request<Series[]>("GET", "/series"),
   /** Returns the existing series when there already is one with this name. */

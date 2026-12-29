@@ -370,6 +370,44 @@ describe("managing users", () => {
   });
 });
 
+describe("backups", () => {
+  const me = { isAdmin: true };
+  const run = { requestedAt: new Date().toISOString(), startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), succeeded: true, storedBytes: 42_000_000, error: null };
+
+  test("can be asked for by admins, from the users page", async () => {
+    const api = fakeApi({ accounts: [me] });
+    open("/users");
+    await user.click(await screen.findByRole("link", { name: "Backups" }));
+    expect(await screen.findByText("None yet")).toBeInTheDocument();
+    await press("Back up now");
+    expect(await screen.findByText("Waiting for the server to start.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
+    expect(api.changes.map(({ method, path }) => [method, path])).toEqual([["POST", "/backups"]]);
+  });
+
+  test("show why the last one failed, and when one last worked", async () => {
+    const api = fakeApi({ accounts: [me] });
+    api.backups = { latest: { ...run, succeeded: false, error: "Fatal: access denied" }, lastSuccess: run };
+    open("/backups");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Fatal: access denied");
+    expect(screen.getByText("42 MB of backup storage used")).toBeInTheDocument();
+  });
+
+  test("warn when the server does not pick up a request", async () => {
+    const api = fakeApi({ accounts: [me] });
+    const requestedAt = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    api.backups.latest = { ...run, requestedAt, startedAt: null, finishedAt: null, succeeded: null };
+    open("/backups");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The server has not started the backup");
+  });
+
+  test("are not shown to others", async () => {
+    fakeApi();
+    open("/backups");
+    expect(await screen.findByRole("heading", { level: 1 })).not.toHaveTextContent("Backups");
+  });
+});
+
 describe("photos", () => {
   const photo = (size = 10) => new File([new Uint8Array(size)], "santa.heic", { type: "image/heic" });
   const choose = async (file: File) => {

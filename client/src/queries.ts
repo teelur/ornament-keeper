@@ -23,6 +23,13 @@ export const userQuery = queryOptions({
 
 export const accountsQuery = queryOptions({ queryKey: ["accounts"], queryFn: api.listAccounts });
 
+export const backupsQuery = queryOptions({
+  queryKey: ["backups"],
+  queryFn: api.getBackups,
+  // Follows a backup that is waiting or running.
+  refetchInterval: ({ state }) => (state.data?.latest && !state.data.latest.finishedAt ? 5000 : false),
+});
+
 export const seriesQuery = queryOptions({ queryKey: ["series"], queryFn: api.listSeries });
 
 export const yearsQuery = queryOptions({ queryKey: ["ornaments", "years"], queryFn: api.listYears });
