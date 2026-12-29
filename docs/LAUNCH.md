@@ -70,12 +70,20 @@ Then make the first backup:
 deploy/backup.sh
 ```
 
-To run it every night, open the schedule with `crontab -e` and add this line,
-with the real path. The user needs permission to run Docker.
+To run it every night, and whenever an admin asks in the app, open the schedule
+with `crontab -e` and add these lines, with the real path. The user needs
+permission to run Docker.
 
 ```
 30 3 * * * /path/to/ornament-keeper/deploy/backup.sh > /path/to/ornament-keeper/backup/last-run.log 2>&1
+* * * * * /path/to/ornament-keeper/deploy/backup.sh --if-requested >> /path/to/ornament-keeper/backup/requests.log 2>&1
 ```
+
+Admins find **Backups** on the **Users** page. It shows the last good backup, how
+much storage is used and why one failed, and has a **Back up now** button. The
+button only leaves a request, which the second line picks up within a minute. The
+storage keys stay on the server, out of the app's reach. Restoring is still done
+on the server.
 
 The site pauses for a moment during a backup. The first one takes longest, since it
 uploads every photo.
