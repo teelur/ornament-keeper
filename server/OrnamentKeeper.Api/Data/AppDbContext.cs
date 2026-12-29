@@ -11,6 +11,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Collection> Collections => Set<Collection>();
     public DbSet<Series> Series => Set<Series>();
     public DbSet<Ornament> Ornaments => Set<Ornament>();
+    public DbSet<BackupRun> BackupRuns => Set<BackupRun>();
 
     /// <summary>Keys that protect sign-in cookies. Stored so that updates do not sign everyone out.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
@@ -28,6 +29,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
         builder.Entity<AppUser>().Property(user => user.PasswordLinkHash).HasMaxLength(64);
         builder.Entity<AppUser>().HasIndex(user => user.PasswordLinkHash).IsUnique();
+
+        builder.Entity<BackupRun>().HasIndex(run => run.RequestedAt);
 
         builder.Entity<Series>(series =>
         {

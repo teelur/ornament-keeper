@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { Account, Ornament, OrnamentInput, Series } from "./api";
+import type { Account, BackupRun, Ornament, OrnamentInput, Series } from "./api";
 
 /** A small stand-in for the API that remembers changes, so tests can use whole screens. */
 export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Account>[]; ornaments?: Partial<Ornament>[]; series?: string[] } = {}) {
@@ -17,6 +17,7 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
     accounts: (options.accounts ?? []).map((account, i): Account => ({
       id: `account-${i}`, username: "mom", isAdmin: false, hasPassword: true, ornamentCount: 0, ...account,
     })),
+    backups: { latest: null as BackupRun | null, lastSuccess: null as BackupRun | null },
     /** Uploads fail with this message. */
     photoProblem: null as string | null,
     /** Returned once by the next change, instead of making it. */
@@ -88,6 +89,12 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
     if (path.startsWith("/users/")) {
       if (method === "DELETE") state.accounts = state.accounts.filter(({ id }) => path !== `/users/${id}`);
       return path.endsWith("/password-link") ? Response.json({ token: "reset-token" }) : empty(204);
+    }
+
+    if (path === "/backups") {
+      if (method === "GET") return Response.json(state.backups);
+      state.backups.latest = { requestedAt: new Date().toISOString(), startedAt: null, finishedAt: null, succeeded: null, storedBytes: null, error: null };
+      return empty(204);
     }
 
     if (path === "/series") {

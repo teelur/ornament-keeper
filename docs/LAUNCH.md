@@ -9,11 +9,32 @@ the folder with the code, unless a step says otherwise.
   converting large photos both need it.
 - **Domain:** an A record that points to the server's address. If you add an AAAA
   record, it must point to the server too.
-- **Backup storage:** a private bucket at any S3-compatible service, at a
-  different company than the server. Give its key access to that bucket only.
+- **Backup storage:** a Cloudflare account with R2 turned on. It is free up to
+  10 GB, and the server should be at a different company. See
+  [Create the backup bucket](#create-the-backup-bucket).
 - **Firewall:** allow incoming TCP 22, 80 and 443, and UDP 443. Nothing else.
 - **SSH:** sign in with a key, and turn off password sign-in.
 - **Docker:** install it from [Docker's own packages](https://docs.docker.com/engine/install/).
+
+### Create the backup bucket
+
+In the Cloudflare dashboard:
+
+1. Open **R2**, and turn it on if you have not. Create a bucket, for example
+   `ornament-keeper-backup`. Leave public access off.
+2. In the R2 overview, choose **Manage** next to **API Tokens**, then create an
+   account API token.
+3. Give it **Object Read & Write**, for that one bucket only.
+4. Copy the **Access Key ID** and **Secret Access Key** into `AWS_ACCESS_KEY_ID`
+   and `AWS_SECRET_ACCESS_KEY` in step 2. The secret is shown only once.
+
+`RESTIC_REPOSITORY` is
+`s3:https://ACCOUNT_ID.r2.cloudflarestorage.com/BUCKET_NAME`, with the account ID
+from the R2 overview. A bucket in the EU jurisdiction has `.eu` before
+`.r2.cloudflarestorage.com`.
+
+The free allowance is for **Standard** storage, so keep that as the bucket's
+storage class. R2 charges for what goes over it.
 
 ## 2. Start the site
 
@@ -49,12 +70,20 @@ Then make the first backup:
 deploy/backup.sh
 ```
 
-To run it every night, open the schedule with `crontab -e` and add this line,
-with the real path. The user needs permission to run Docker.
+To run it every night, and whenever an admin asks in the app, open the schedule
+with `crontab -e` and add these lines, with the real path. The user needs
+permission to run Docker.
 
 ```
 30 3 * * * /path/to/ornament-keeper/deploy/backup.sh > /path/to/ornament-keeper/backup/last-run.log 2>&1
+* * * * * /path/to/ornament-keeper/deploy/backup.sh --if-requested >> /path/to/ornament-keeper/backup/requests.log 2>&1
 ```
+
+Admins find **Backups** on the **Users** page. It shows the last good backup, how
+much storage is used and why one failed, and has a **Back up now** button. The
+button only leaves a request, which the second line picks up within a minute. The
+storage keys stay on the server, out of the app's reach. Restoring is still done
+on the server.
 
 The site pauses for a moment during a backup. The first one takes longest, since it
 uploads every photo.

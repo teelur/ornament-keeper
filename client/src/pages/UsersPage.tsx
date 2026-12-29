@@ -2,7 +2,7 @@ import { Badge, Button, Card, Container, Group, Modal, Stack, Text, TextInput } 
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { api, ApiError, hasStatus, type Account } from "../api";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { PageHeader } from "../components/PageHeader";
@@ -26,6 +26,9 @@ export function UsersPage() {
       <PageHeader title="Users" />
       <Button fullWidth mb="md" onClick={() => setDialog({ kind: "add" })}>
         Add a user
+      </Button>
+      <Button component={Link} to="/backups" variant="light" fullWidth mb="md">
+        Backups
       </Button>
       {accounts ? (
         <Stack component="ul" p={0} m={0} style={{ listStyle: "none" }}>

@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227214629_AddPriceAndOwner";
+    public override string LastMigrationId => "20261229235304_AddBackupRuns";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -191,6 +191,37 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("AspNetUsers");
+            });
+
+        modelBuilder.Entity("OrnamentKeeper.Api.Data.BackupRun", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Error")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("FinishedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("RequestedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("StartedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long?>("StoredBytes")
+                    .HasColumnType("bigint");
+
+                b.Property<bool?>("Succeeded")
+                    .HasColumnType("boolean");
+
+                b.HasKey("Id");
+
+                b.HasIndex("RequestedAt");
+
+                b.ToTable("BackupRuns");
             });
 
         modelBuilder.Entity("OrnamentKeeper.Api.Data.Collection", b =>

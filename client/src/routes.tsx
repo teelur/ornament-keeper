@@ -1,5 +1,6 @@
 import { createBrowserRouter, Outlet, ScrollRestoration } from "react-router";
 import { AddPage } from "./pages/AddPage";
+import { BackupsPage } from "./pages/BackupsPage";
 import { EditPage } from "./pages/EditPage";
 import { HomePage } from "./pages/HomePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -28,6 +29,7 @@ export const createAppRouter = () =>
         { path: "/ornaments/:id", element: <OrnamentPage /> },
         { path: "/ornaments/:id/edit", element: <EditPage /> },
         { path: "/users", element: <UsersPage /> },
+        { path: "/backups", element: <BackupsPage /> },
         { path: setPasswordPath, element: null },
         { path: "*", element: <NotFoundPage /> },
       ],
