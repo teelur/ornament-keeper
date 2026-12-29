@@ -19,24 +19,11 @@ public static class UserEndpoints
 
     public static void MapUserEndpoints(this IEndpointRouteBuilder api)
     {
-        var users = api.MapGroup("/users").AddEndpointFilter(RequireAdminAsync);
+        var users = api.MapGroup("/users").AddEndpointFilter(AdminOnly.RequireAsync);
         users.MapGet("/", ListAsync);
         users.MapPost("/", AddAsync);
         users.MapPost("/{id:guid}/password-link", CreateLinkAsync);
         users.MapDelete("/{id:guid}", DeleteAsync);
-    }
-
-    /// <summary>Asks the database every time, so a removed admin loses access right away.</summary>
-    private static async ValueTask<object?> RequireAdminAsync(
-        EndpointFilterInvocationContext context,
-        EndpointFilterDelegate next
-    )
-    {
-        var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-        var id = GetId(context.HttpContext.User);
-        return await db.Users.AnyAsync(user => user.Id == id && user.IsAdmin)
-            ? await next(context)
-            : Results.Problem("Only admins can manage users.", statusCode: 403);
     }
 
     private static Guid GetId(ClaimsPrincipal user) =>

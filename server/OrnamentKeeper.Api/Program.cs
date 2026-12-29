@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using OrnamentKeeper.Api.Accounts;
+using OrnamentKeeper.Api.Backups;
 using OrnamentKeeper.Api.Data;
 using OrnamentKeeper.Api.Ornaments;
 using OrnamentKeeper.Api.Photos;
@@ -68,6 +69,7 @@ app.UseAuthorization();
 var api = app.MapGroup("/api").RequireAuthorization();
 api.MapAuthEndpoints();
 api.MapUserEndpoints();
+api.MapBackupEndpoints();
 
 var collection = api.MapGroup("").AddEndpointFilter(CurrentCollection.RequireAsync);
 collection.MapOrnamentEndpoints();
