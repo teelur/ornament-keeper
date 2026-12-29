@@ -52,7 +52,8 @@ SQL
   succeeded=true
   error=
   "$0" --work 2>&1 | tee backup/backup.log || succeeded=false
-  [[ $succeeded == true ]] || error=$(tail -n 5 backup/backup.log | tail -c 2000)
+  # Without Docker's lines about containers, which would crowd out the reason.
+  [[ $succeeded == true ]] || error=$(grep -v '^ *Container ' backup/backup.log | tail -n 5 | tail -c 2000 || true)
   stored=$(cat backup/stored-bytes 2> /dev/null || true)
   record -v succeeded="$succeeded" -v stored="$stored" -v error="$error" <<'SQL'
 UPDATE "BackupRuns"
