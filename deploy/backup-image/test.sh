@@ -38,6 +38,9 @@ dc up -d backup
 
 printf 'backup-test-password\nbackup-test-password\n' |
   dc exec -T app dotnet OrnamentKeeper.Api.dll create-account tester
+echo "--- A backup before there is anything in the collection"
+dc exec -T backup backup now
+
 api /auth/sign-in "${json[@]}" -d '{"username":"tester","password":"backup-test-password"}'
 id=$(api /ornaments "${json[@]}" -d '{"name":"Kept"}' | sed -n 's/.*"id":"\([0-9a-f-]*\)".*/\1/p')
 api "/ornaments/$id/photo" -X PUT --data-binary @server/OrnamentKeeper.Tests/Files/sideways-with-location.heic > /dev/null
@@ -50,10 +53,10 @@ dc exec -T backup backup now
 echo "--- A request, as the button makes"
 sql 'INSERT INTO "BackupRuns" ("Id", "RequestedAt") VALUES (gen_random_uuid(), now())'
 for _ in $(seq 60); do
-  [[ $(sql 'SELECT count(*) FROM "BackupRuns" WHERE "Succeeded"') == 2 ]] && break
+  [[ $(sql 'SELECT count(*) FROM "BackupRuns" WHERE "Succeeded"') == 3 ]] && break
   sleep 2
 done
-[[ $(sql 'SELECT count(*) FROM "BackupRuns" WHERE "Succeeded"') == 2 ]] || fail "the request was not picked up"
+[[ $(sql 'SELECT count(*) FROM "BackupRuns" WHERE "Succeeded"') == 3 ]] || fail "the request was not picked up"
 
 echo "--- Restore is refused while the app runs"
 echo backup-test | dc run --rm -T restore && fail "restored under a running app"

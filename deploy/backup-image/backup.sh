@@ -19,7 +19,9 @@ expected_photos() {
                for (i = 1; i <= n; i++) if (name[i] == "\"PhotoId\"") col = i; rows = 1; next }
     /^\\\.$/ { rows = 0 }
     rows && col && $col != "\\N" { id = $col; gsub(/-/, "", id)
-      print "/photos/" id "-full.webp"; print "/photos/" id "-thumbnail.webp" }' | sort
+      print "/photos/" id "-full.webp"; print "/photos/" id "-thumbnail.webp" }
+    END { if (!col) { print "Found no photo column in the dump, so the photos cannot be checked." > "/dev/stderr"; exit 1 } }
+  ' | sort
 }
 
 work() {
@@ -55,7 +57,10 @@ work() {
     [[ $status == 0 || $status == 3 ]] || return "$status"
     snapshot=$(sed -n 's/.*"snapshot_id":"\([0-9a-f]*\)".*/\1/p' "$state/backup.json")
     [[ -n $snapshot ]] || { echo "restic made no snapshot."; return 1; }
-    missing=$(comm -23 <(expected_photos) <(restic ls "$snapshot" /photos | grep '^/photos/' | sort))
+    # Through files, so that a failure to make either list stops the backup.
+    expected_photos > "$state/expected"
+    restic ls "$snapshot" /photos > "$state/listing"
+    missing=$(comm -23 "$state/expected" <(sort "$state/listing"))
     [[ -n $missing ]] || break
     echo "Attempt $attempt: photos changed during the backup, or are missing from the disk:"
     head -n 3 <<< "$missing"
