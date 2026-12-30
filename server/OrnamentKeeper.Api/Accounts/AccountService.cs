@@ -85,6 +85,26 @@ public partial class AccountService(
     }
 
     /// <summary>
+    /// For someone turning it off, or who lost their authenticator app and recovery codes. Forgets
+    /// the secret, and ends the account's sessions.
+    /// </summary>
+    public async Task TurnOffTwoFactorAsync(AppUser user)
+    {
+        await userManager.SetTwoFactorEnabledAsync(user, false);
+        await userManager.ResetAuthenticatorKeyAsync(user);
+    }
+
+    public async Task<bool> TurnOffTwoFactorAsync(string username)
+    {
+        if (await userManager.FindByNameAsync(username) is not { } user)
+        {
+            return false;
+        }
+        await TurnOffTwoFactorAsync(user);
+        return true;
+    }
+
+    /// <summary>
     /// Deletes an account and its collection, with every ornament and photo. A collection that
     /// someone else also uses stays.
     /// </summary>

@@ -15,7 +15,7 @@ public static class UserEndpoints
 
     private record NewLink(string Token);
 
-    private record UserResponse(Guid Id, string Username, bool IsAdmin, bool HasPassword, int OrnamentCount);
+    private record UserResponse(Guid Id, string Username, bool IsAdmin, bool HasPassword, bool HasTwoFactor, int OrnamentCount);
 
     public static void MapUserEndpoints(this IEndpointRouteBuilder api)
     {
@@ -23,6 +23,7 @@ public static class UserEndpoints
         users.MapGet("/", ListAsync);
         users.MapPost("/", AddAsync);
         users.MapPost("/{id:guid}/password-link", CreateLinkAsync);
+        users.MapDelete("/{id:guid}/two-factor", TurnOffTwoFactorAsync);
         users.MapDelete("/{id:guid}", DeleteAsync);
     }
 
@@ -37,6 +38,7 @@ public static class UserEndpoints
                 user.UserName!,
                 user.IsAdmin,
                 user.PasswordHash != null,
+                user.TwoFactorEnabled,
                 db.Ornaments.Count(ornament => ornament.CollectionId == user.CollectionId)
             ))
             .ToListAsync();
@@ -63,6 +65,26 @@ public static class UserEndpoints
         await links.CreateAsync(id) is { } token
             ? Results.Ok(new NewLink(token))
             : Results.NotFound();
+
+    /// <summary>For someone who lost their authenticator app and recovery codes.</summary>
+    private static async Task<IResult> TurnOffTwoFactorAsync(
+        Guid id,
+        ClaimsPrincipal currentUser,
+        UserManager<AppUser> userManager,
+        AccountService accounts
+    )
+    {
+        if (id == GetId(currentUser))
+        {
+            return Results.Problem("Use the Security page for your own account.", statusCode: 409);
+        }
+        if (await userManager.FindByIdAsync(id.ToString()) is not { } user)
+        {
+            return Results.NotFound();
+        }
+        await accounts.TurnOffTwoFactorAsync(user);
+        return Results.NoContent();
+    }
 
     private static async Task<IResult> DeleteAsync(
         Guid id,

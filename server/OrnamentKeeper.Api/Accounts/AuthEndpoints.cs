@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using OrnamentKeeper.Api.Data;
 
@@ -14,7 +15,10 @@ public static class AuthEndpoints
 
     private record LinkResponse(string Username);
 
-    private record CurrentUser(string Username, bool IsAdmin);
+    private record CurrentUser(string Username, bool IsAdmin, bool HasTwoFactor);
+
+    /// <summary>The password was right, and a code is needed to finish signing in.</summary>
+    private record CodeNeeded(bool NeedsCode = true);
 
     public static void MapAuthEndpoints(this IEndpointRouteBuilder api)
     {
@@ -38,9 +42,11 @@ public static class AuthEndpoints
             "/me",
             async (ClaimsPrincipal principal, UserManager<AppUser> userManager) =>
                 await userManager.GetUserAsync(principal) is { } user
-                    ? Results.Ok(new CurrentUser(user.UserName!, user.IsAdmin))
+                    ? Results.Ok(new CurrentUser(user.UserName!, user.IsAdmin, user.TwoFactorEnabled))
                     : Results.Unauthorized()
         );
+
+        auth.MapTwoFactorEndpoints();
     }
 
     private static async Task<IResult> SignInAsync(
@@ -75,6 +81,10 @@ public static class AuthEndpoints
             isPersistent: true,
             lockoutOnFailure: true
         );
+        if (result.RequiresTwoFactor)
+        {
+            return Results.Ok(new CodeNeeded());
+        }
         return result.Succeeded ? Results.NoContent() : failure;
     }
 
@@ -84,7 +94,10 @@ public static class AuthEndpoints
             ? Results.Ok(new LinkResponse(user.UserName!))
             : DeadLink();
 
-    /// <summary>Sets a password through a link, and signs in.</summary>
+    /// <summary>
+    /// Sets a password through a link, and signs in. A link is no substitute for the second step, so
+    /// with two-step sign-in on, a code is still needed.
+    /// </summary>
     private static async Task<IResult> SetPasswordAsync(
         SetPasswordRequest request,
         PasswordLinks links,
@@ -104,6 +117,18 @@ public static class AuthEndpoints
         if (!result.Succeeded)
         {
             return result.ToProblem();
+        }
+        if (user.TwoFactorEnabled)
+        {
+            // Whoever was signed in here before must not stay signed in.
+            await signInManager.Context.SignOutAsync(IdentityConstants.ApplicationScheme);
+            await signInManager.PasswordSignInAsync(
+                user,
+                request.Password!,
+                isPersistent: true,
+                lockoutOnFailure: true
+            );
+            return Results.Ok(new CodeNeeded());
         }
         await signInManager.SignInAsync(user, isPersistent: true);
         return Results.NoContent();

@@ -47,6 +47,11 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         client.DefaultRequestHeaders.Add(ForgedRequestProtection.HeaderName, "1");
         var response = await client.PostAsJsonAsync("/api/auth/sign-in", new { username, password });
         response.EnsureSuccessStatusCode();
+        // Admins need it for the admin pages.
+        if (isAdmin)
+        {
+            await Authenticator.TurnOnAsync(client, password);
+        }
         return client;
     }
 

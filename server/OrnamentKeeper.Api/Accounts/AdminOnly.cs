@@ -14,8 +14,18 @@ public static class AdminOnly
     {
         var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
         var id = Guid.Parse(context.HttpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        return await db.Users.AnyAsync(user => user.Id == id && user.IsAdmin)
-            ? await next(context)
-            : Results.Problem("Only admins can do this.", statusCode: 403);
+        var admin = await db
+            .Users.Where(user => user.Id == id && user.IsAdmin)
+            .Select(user => new { user.TwoFactorEnabled })
+            .SingleOrDefaultAsync();
+        return admin switch
+        {
+            null => Results.Problem("Only admins can do this.", statusCode: 403),
+            { TwoFactorEnabled: false } => Results.Problem(
+                "Turn on two-step sign-in to do this.",
+                statusCode: 403
+            ),
+            _ => await next(context),
+        };
     }
 }
