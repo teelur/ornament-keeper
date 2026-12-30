@@ -16,6 +16,7 @@ builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connect
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
 
 builder.AddAccounts();
+builder.AddSignInLimit();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CurrentCollection>();
 builder.Services.AddSingleton<IPhotoStorage, FilePhotoStorage>();
@@ -60,10 +61,13 @@ var files = new StaticFileOptions
         }
     },
 };
+// Before anything that looks at who is asking.
+app.UseForwardedHeaders();
 app.UseStaticFiles(files);
 app.UseForgedRequestProtection();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 // Everything in the API needs a signed-in user unless it says otherwise.
 var api = app.MapGroup("/api").RequireAuthorization();

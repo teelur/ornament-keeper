@@ -1,5 +1,11 @@
 # What the public server adds: HTTPS and backups. See docs/LAUNCH.md.
 services:
+  app:
+    environment:
+      # Takes each visitor's address from the proxy, for the sign-in limit. Only safe while the
+      # proxy is the only way in from outside.
+      SignInLimit__BehindProxy: "true"
+
   proxy:
     image: caddy:2.11
     restart: unless-stopped

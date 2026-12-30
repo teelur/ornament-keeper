@@ -34,6 +34,8 @@ using the site.
   hashed by ASP.NET Core Identity.
 - Five failed sign-ins in a row lock the account for 15 minutes. Wrong codes
   count too.
+- One address gets 30 tries at signing in every 5 minutes, across all
+  accounts.
 - Two-step sign-in is optional, using a code from an authenticator app, with ten
   one-time recovery codes. Admins must turn it on to use the admin pages. A
   password link does not skip the code, and an admin can turn it off for someone

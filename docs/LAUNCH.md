@@ -8,7 +8,8 @@ the folder with the code, unless a step says otherwise.
 - **Server:** Ubuntu or Debian, with 2 GB of memory or more. Building the app and
   converting large photos both need it.
 - **Domain:** an A record that points to the server's address. If you add an AAAA
-  record, it must point to the server too.
+  record, it must point to the server too. Without IPv6 set up in Docker, all IPv6
+  visitors would share one sign-in limit, so leave that record out.
 - **Backup storage:** a Cloudflare account with R2 turned on. It is free up to
   10 GB, and the server should be at a different company. See
   [Create the backup bucket](#create-the-backup-bucket).

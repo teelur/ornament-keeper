@@ -44,6 +44,8 @@ docker compose exec app dotnet OrnamentKeeper.Api.dll reset-password <username>
 
 Five wrong passwords or codes in a row lock an account for 15 minutes. Resetting
 the password unlocks it and signs it out everywhere within a minute.
+One address also gets 30 tries at signing in every 5 minutes, across all
+accounts.
 
 ### Two-step sign-in
 
