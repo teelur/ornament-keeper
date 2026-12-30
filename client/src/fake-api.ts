@@ -19,7 +19,7 @@ export function fakeApi(options: { signedIn?: boolean; twoFactor?: boolean; acco
     accounts: (options.accounts ?? []).map((account, i): Account => ({
       id: `account-${i}`, username: "mom", isAdmin: false, hasPassword: true, hasTwoFactor: false, ornamentCount: 0, ...account,
     })),
-    backups: { latest: null as BackupRun | null, lastSuccess: null as BackupRun | null },
+    backups: { latest: null as BackupRun | null, lastSuccess: null as BackupRun | null, latestTest: null as BackupRun | null },
     /** Uploads fail with this message. */
     photoProblem: null as string | null,
     /** Returned once by the next change, instead of making it. */
@@ -116,9 +116,10 @@ export function fakeApi(options: { signedIn?: boolean; twoFactor?: boolean; acco
       return path.endsWith("/password-link") ? Response.json({ token: "reset-token" }) : empty(204);
     }
 
-    if (path === "/backups") {
+    if (path === "/backups" || path === "/backups/test") {
       if (method === "GET") return Response.json(state.backups);
-      state.backups.latest = { requestedAt: new Date().toISOString(), startedAt: null, finishedAt: null, succeeded: null, storedBytes: null, error: null };
+      const isTest = path === "/backups/test";
+      state.backups[isTest ? "latestTest" : "latest"] = { isTest, requestedAt: new Date().toISOString(), startedAt: null, finishedAt: null, succeeded: null, storedBytes: null, ornaments: null, photos: null, error: null };
       return empty(204);
     }
 

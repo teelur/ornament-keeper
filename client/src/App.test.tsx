@@ -374,7 +374,8 @@ describe("managing users", () => {
 
 describe("backups", () => {
   const me = { isAdmin: true };
-  const run = { requestedAt: new Date().toISOString(), startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), succeeded: true, storedBytes: 42_000_000, error: null };
+  const run = { isTest: false, ornaments: null, photos: null, requestedAt: new Date().toISOString(), startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), succeeded: true, storedBytes: 42_000_000, error: null };
+  const restoreTest = { ...run, isTest: true, storedBytes: null, ornaments: 120, photos: 45 };
 
   test("can be asked for by admins, from the users page", async () => {
     const api = fakeApi({ twoFactor: true, accounts: [me] });
@@ -389,7 +390,7 @@ describe("backups", () => {
 
   test("show why the last one failed, and when one last worked", async () => {
     const api = fakeApi({ twoFactor: true, accounts: [me] });
-    api.backups = { latest: { ...run, succeeded: false, error: "Fatal: access denied" }, lastSuccess: run };
+    api.backups = { latest: { ...run, succeeded: false, error: "Fatal: access denied" }, lastSuccess: run, latestTest: null };
     open("/backups");
     expect(await screen.findByRole("alert")).toHaveTextContent("Fatal: access denied");
     expect(screen.getByText("42 MB of backup storage used")).toBeInTheDocument();
@@ -400,7 +401,26 @@ describe("backups", () => {
     const requestedAt = new Date(Date.now() - 10 * 60 * 1000).toISOString();
     api.backups.latest = { ...run, requestedAt, startedAt: null, finishedAt: null, succeeded: null };
     open("/backups");
-    expect(await screen.findByRole("alert")).toHaveTextContent("The server has not started the backup");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The server has not started");
+  });
+
+  test("can be tested for restoring, once there is one", async () => {
+    const api = fakeApi({ twoFactor: true, accounts: [me] });
+    api.backups = { latest: run, lastSuccess: run, latestTest: null };
+    open("/backups");
+    await screen.findByText("Last restore test");
+    await press("Test restore");
+    expect(await screen.findByText("Waiting for the server to start.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
+    expect(api.changes.map(({ method, path }) => [method, path])).toEqual([["POST", "/backups/test"]]);
+  });
+
+  test("show what a restore test found", async () => {
+    const api = fakeApi({ twoFactor: true, accounts: [me] });
+    api.backups = { latest: run, lastSuccess: run, latestTest: restoreTest };
+    open("/backups");
+    expect(await screen.findByText("Found 120 ornaments and 45 photos")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   test("are not shown to others", async () => {
