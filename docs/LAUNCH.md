@@ -1,7 +1,8 @@
 # Launch and run the site
 
-Everything on the server runs in Docker. Run these commands on the server, in
-the folder with the code, unless a step says otherwise.
+Everything on the server runs in Docker, backups included. The server needs only
+`compose.yml`, `compose.prod.yml` and `.env`. Run these commands on the server, in
+the folder with those files, unless a step says otherwise.
 
 ## 1. Prepare
 
@@ -54,52 +55,55 @@ manager: without it, the backups cannot be opened.
 docker compose up -d
 ```
 
+To deploy with [Komodo](https://komo.do) instead, make a Stack from this repo
+with both `compose.yml` and `compose.prod.yml` as its file paths, and put the
+values of `deploy/env.example` in its environment. Komodo writes them to `.env`,
+so keep `COMPOSE_FILE` among them for the commands below. Komodo names the Compose
+project after the Stack unless `project_name` is set, and the data belongs to the
+project: see [Moving from the cron setup](#moving-from-the-cron-setup) if the
+site already has data.
+
 Open the domain. The certificate can take a minute the first time. If it does not
 arrive, `docker compose logs proxy` says why.
 
-## 3. Set up backups
+## 3. Check backups
 
-Once, to prepare the storage:
-
-```bash
-docker compose run --rm backup init
-```
-
-Then make the first backup:
+The `backup` service sets up the storage by itself, and backs up every night at
+03:30 UTC. Set `BACKUP_TIME` and `TZ` in `.env` to change that. If the server was
+down at that time, it backs up when it starts. Make the first backup now:
 
 ```bash
-deploy/backup.sh
-```
-
-To run it every night, and whenever an admin asks in the app, open the schedule
-with `crontab -e` and add these lines, with the real path. The user needs
-permission to run Docker.
-
-```
-30 3 * * * /path/to/ornament-keeper/deploy/backup.sh > /path/to/ornament-keeper/backup/last-run.log 2>&1
-* * * * * /path/to/ornament-keeper/deploy/backup.sh --if-requested >> /path/to/ornament-keeper/backup/requests.log 2>&1
+docker compose exec backup backup now
 ```
 
 Admins find **Backups** on the **Users** page. It shows the last good backup, how
-much storage is used and why one failed, and has a **Back up now** button. The
-button only leaves a request, which the second line picks up within a minute. The
-storage keys stay on the server, out of the app's reach. Restoring is still done
-on the server.
+much storage is used and why one failed, and has a **Back up now** button, which
+the service picks up within a minute. The storage keys are out of the app's reach.
 
-The site pauses for a moment during a backup. The first one takes longest, since it
-uploads every photo.
+The site stays up during a backup. Each backup is checked for every photo its copy
+of the database refers to, and made again if one was replaced or removed while it
+was being copied. The first backup takes longest, since it uploads every photo.
 
 Backups are kept for 7 days, 5 weeks and 12 months. Set `BACKUP_PING_URL` to
 hear about a missed one. Without it, a failing backup goes unnoticed.
+`docker compose logs backup` says more about a failure.
 
 ## 4. Rehearse a restore
 
 This restores the latest backup into a second copy, next to the real site. Do it
-once before launch, and again after a big change.
+once before launch, and again after a big change. It asks you to type
+`rehearsal`.
 
 ```bash
-COMPOSE_PROJECT_NAME=rehearsal APP_PORT=8090 deploy/restore.sh
+docker compose -p rehearsal run --rm restore
 ```
+
+```bash
+APP_PORT=8090 docker compose -p rehearsal up -d app
+```
+
+Keep `app` at the end of that command. Without it, the copy also starts its own
+backup service, which would save the copy into the real backup storage.
 
 Compare the count with the real site, by running this with and without
 `-p rehearsal`:
@@ -156,24 +160,63 @@ own password, and lands in her collection.
 
 ## Update the site
 
+Back up first:
+
 ```bash
-deploy/backup.sh && git pull && docker compose pull && docker compose up -d && docker compose restart proxy
+docker compose exec backup backup now
+```
+
+Then, unless Komodo deploys the site:
+
+```bash
+git pull && docker compose pull && docker compose up -d
+```
+
+The proxy's settings are inside `compose.prod.yml`, and Docker Compose does not
+notice when only they change. After such a change, also run:
+
+```bash
+docker compose up -d --force-recreate proxy
 ```
 
 ## Recover from a disaster
 
 On a new server, do steps 1 and 2 with the same `.env`. Then restore, before
-anything else. A backup made now would be of the empty site, and become the latest.
+creating any account. A site with no accounts does not back up over your history.
+Turn off any automatic deploys until you are done.
 
 ```bash
-deploy/restore.sh
+docker compose stop app backup
 ```
-
-Check that everything is there. Then do step 3 without `init`, so that the new
-server makes backups every night too.
-
-To pick an older backup, list them and pass the ID to `deploy/restore.sh`:
 
 ```bash
-docker compose run --rm backup snapshots
+docker compose run --rm restore
 ```
+
+```bash
+docker compose up -d
+```
+
+Check that everything is there.
+
+To pick an older backup, list them, then pass the ID:
+
+```bash
+docker compose run --rm restore list
+```
+
+```bash
+docker compose run --rm restore <snapshot>
+```
+
+## Moving from the cron setup
+
+Only for a server that ran backups with `deploy/backup.sh`. The backups already
+made carry over.
+
+1. Remove the two `backup.sh` lines with `crontab -e`.
+2. If you are also moving to Komodo, run `docker compose ls` first, and set the
+   Stack's `project_name` to the project that runs the site. Under another name,
+   the site starts empty.
+3. Set `TZ` in `.env`, or nightly backups run on UTC.
+4. Update the site as above, once a release has published the backup image.

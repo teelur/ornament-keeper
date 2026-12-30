@@ -36,7 +36,7 @@ public class BackupTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Null(waiting.Latest!.StartedAt);
         Assert.Null(waiting.LastSuccess);
 
-        // What deploy/backup.sh does.
+        // What the backup service does.
         await db.Database.ExecuteSqlAsync(
             $"""UPDATE "BackupRuns" SET "StartedAt" = now(), "FinishedAt" = now(), "Succeeded" = true"""
         );

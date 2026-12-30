@@ -48,7 +48,7 @@ export function BackupsPage() {
           {ask.isError && <ErrorMessage error={ask.error} />}
           <Text role="status">
             {isUnfinished &&
-              (latest.startedAt ? "Backing up now. The site pauses for a moment." : "Waiting for the server to start.")}
+              (latest.startedAt ? "Backing up now." : "Waiting for the server to start.")}
           </Text>
           <Button loading={ask.isPending} disabled={isUnfinished} onClick={() => ask.mutate()}>
             Back up now
@@ -78,14 +78,14 @@ function Warning({ latest, lastSuccess }: { latest: BackupRun | null; lastSucces
   if (latest && !latest.startedAt && age(latest.requestedAt) > pickupLimit) {
     return (
       <Alert color="yellow" title="The server has not started the backup">
-        Check that backups are scheduled on the server. The steps are in docs/LAUNCH.md.
+        Check that the backup service is running on the server, and look at its logs.
       </Alert>
     );
   }
   if (lastSuccess && age(lastSuccess.finishedAt!) > successLimit) {
     return (
       <Alert color="yellow" title="Backups have stopped">
-        There has been no good backup for more than a day. Check the schedule on the server.
+        There has been no good backup for more than a day. Check the backup service's logs on the server.
       </Alert>
     );
   }
