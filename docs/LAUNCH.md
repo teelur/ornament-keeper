@@ -211,12 +211,32 @@ docker compose run --rm restore <snapshot>
 
 ## Moving from the cron setup
 
-Only for a server that ran backups with `deploy/backup.sh`. The backups already
-made carry over.
+Only for a server that ran backups with `deploy/backup.sh`. Follow these steps
+instead of [Update the site](#update-the-site), which needs the `backup` service
+that the server does not have yet. The backups already made carry over.
 
-1. Remove the two `backup.sh` lines with `crontab -e`.
-2. If you are also moving to Komodo, run `docker compose ls` first, and set the
-   Stack's `project_name` to the project that runs the site. Under another name,
-   the site starts empty.
-3. Set `TZ` in `.env`, or nightly backups run on UTC.
-4. Update the site as above, once a release has published the backup image.
+1. Wait until a release has published the `ornament-keeper-backup` image. Turn off
+   any automatic deploys until then.
+2. Back up one last time with the old script, **before** `git pull`, which removes
+   it:
+
+   ```bash
+   deploy/backup.sh
+   ```
+
+3. Remove the two `backup.sh` lines with `crontab -e`.
+4. Set `TZ` in `.env`, or nightly backups run on UTC.
+5. If you are also moving to Komodo, run `docker compose ls`, and set the Stack's
+   `project_name` to the project that runs the site. Under another name, the site
+   starts empty. Then deploy the Stack, as in [Start the site](#2-start-the-site).
+   Otherwise, run:
+
+   ```bash
+   git pull && docker compose pull && docker compose up -d
+   ```
+
+6. Check that the new service can reach the backup storage:
+
+   ```bash
+   docker compose exec backup backup now
+   ```
