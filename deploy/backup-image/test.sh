@@ -31,9 +31,12 @@ fail() { echo "FAILED: $*" >&2; exit 1; }
 sql() { dc exec -T db psql -U ornament_keeper -d ornament_keeper -qtAX -v ON_ERROR_STOP=1 -c "$1"; }
 api() { curl --fail --silent --show-error -b "$work/cookies" -c "$work/cookies" -H 'X-Ornament-Keeper: 1' "http://127.0.0.1:8099/api$1" "${@:2}"; }
 json=(-H 'Content-Type: application/json')
+# --wait only sees that the app's container runs, which is before the app answers.
+answering() { api /health --retry 30 --retry-delay 1 --retry-all-errors > /dev/null; }
 
 dc build app backup
 dc up -d --wait db app
+answering
 dc up -d backup
 
 printf 'backup-test-password\nbackup-test-password\n' |
@@ -66,6 +69,7 @@ api "/ornaments/$id" -X DELETE
 dc stop app backup
 echo backup-test | dc run --rm -T restore
 dc up -d --wait app
+answering
 [[ $(sql 'SELECT "Name" FROM "Ornaments"') == Kept ]] || fail "the ornament did not come back"
 api "/photos/$photo/full" -o "$work/after.webp"
 cmp "$work/before.webp" "$work/after.webp" || fail "the photo differs"
