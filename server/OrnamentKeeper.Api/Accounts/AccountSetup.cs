@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using OrnamentKeeper.Api.Data;
@@ -42,15 +43,25 @@ public static class AccountSetup
 
         services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
         services.AddAuthorization();
-        services.ConfigureApplicationCookie(options =>
+        void Protect(CookieBuilder cookie, string name)
         {
-            options.Cookie.Name = "ornament-keeper";
-            options.Cookie.HttpOnly = true;
-            options.Cookie.SameSite = SameSiteMode.Strict;
+            cookie.Name = name;
+            cookie.HttpOnly = true;
+            cookie.SameSite = SameSiteMode.Strict;
             // The Vite dev server uses plain HTTP, which some browsers refuse for secure cookies.
-            options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            cookie.SecurePolicy = builder.Environment.IsDevelopment()
                 ? CookieSecurePolicy.SameAsRequest
                 : CookieSecurePolicy.Always;
+        }
+
+        // Remembers for a few minutes whose password was right, until their code arrives.
+        services.Configure<CookieAuthenticationOptions>(
+            IdentityConstants.TwoFactorUserIdScheme,
+            options => Protect(options.Cookie, "ornament-keeper-code")
+        );
+        services.ConfigureApplicationCookie(options =>
+        {
+            Protect(options.Cookie, "ornament-keeper");
             options.ExpireTimeSpan = TimeSpan.FromDays(90);
             options.SlidingExpiration = true;
 

@@ -122,7 +122,9 @@ First create an admin account for yourself. It asks for a password.
 docker compose exec app dotnet OrnamentKeeper.Api.dll create-admin <username>
 ```
 
-Sign in, open **Users**, and add an account for her. Ignore the link for now:
+Sign in, open **Security**, and turn on two-step sign-in, which admins need. Keep
+the recovery codes somewhere other than your phone. Then open **Users**, and add
+an account for her. Ignore the link for now:
 you can load her list first, and make a new link when it is ready.
 
 Turn the note into a CSV file with this first line. Only `name` is required, and

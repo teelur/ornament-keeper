@@ -42,8 +42,22 @@ password works the same way. If you forget your own password, reset it from the 
 docker compose exec app dotnet OrnamentKeeper.Api.dll reset-password <username>
 ```
 
-Five wrong passwords in a row lock an account for 15 minutes. Resetting the
-password unlocks it and signs it out everywhere within a minute.
+Five wrong passwords or codes in a row lock an account for 15 minutes. Resetting
+the password unlocks it and signs it out everywhere within a minute.
+
+### Two-step sign-in
+
+Anyone can turn it on under **Security**. Signing in then also needs a code from
+an authenticator app, or one of the recovery codes shown when it was turned on.
+Admins must turn it on before they can use **Users** and **Backups**.
+
+A password link does not skip the code. For someone who lost both their app and
+their recovery codes, an admin can turn it off on the **Users** page. If that
+was you, use the command line:
+
+```bash
+docker compose exec app dotnet OrnamentKeeper.Api.dll turn-off-2fa <username>
+```
 
 ## Try it on a phone
 

@@ -2,6 +2,7 @@ import { Button, Card, Container, PasswordInput, Stack, Text, TextInput, Title }
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, ApiError, hasStatus } from "../api";
+import { CodeForm } from "../components/CodeForm";
 import { ErrorMessage, Loading } from "../components/Status";
 import { startSession } from "../queries";
 
@@ -40,14 +41,21 @@ export function SetPasswordPage({ token, onDone }: { token: string; onDone: () =
 function PasswordForm({ token, username, onDone }: { token: string; username: string; onDone: () => void }) {
   const client = useQueryClient();
   const [password, setPassword] = useState("");
+  const [needsCode, setNeedsCode] = useState(false);
   const save = useMutation({
     mutationFn: async () => {
-      await api.setPassword(token, password);
-      await startSession(client);
+      if ((await api.setPassword(token, password))?.needsCode) {
+        setNeedsCode(true);
+      } else {
+        await startSession(client);
+        onDone();
+      }
     },
-    onSuccess: onDone,
   });
   const fieldError = save.error instanceof ApiError ? save.error.fields.password : undefined;
+
+  // The link is used up by now, so starting over means signing in.
+  if (needsCode) return <CodeForm onDone={onDone} onStartOver={onDone} />;
 
   return (
     <form

@@ -8,8 +8,9 @@ public static class AccountCommands
     private const string Create = "create-account";
     private const string CreateAdmin = "create-admin";
     private const string Reset = "reset-password";
+    private const string TurnOffTwoFactor = "turn-off-2fa";
 
-    public static bool IsCommand(string[] args) => args is [Create or CreateAdmin or Reset, ..];
+    public static bool IsCommand(string[] args) => args is [Create or CreateAdmin or Reset or TurnOffTwoFactor, ..];
 
     /// <returns>The process exit code.</returns>
     public static async Task<int> RunAsync(
@@ -23,6 +24,20 @@ public static class AccountCommands
         {
             await output.WriteLineAsync($"Usage: {args[0]} <username>");
             return 1;
+        }
+
+        if (command == TurnOffTwoFactor)
+        {
+            await using var turnOffScope = services.CreateAsyncScope();
+            var found = await turnOffScope
+                .ServiceProvider.GetRequiredService<AccountService>()
+                .TurnOffTwoFactorAsync(username);
+            await output.WriteLineAsync(
+                found
+                    ? $"Turned off two-step sign-in for {username}."
+                    : $"No account uses '{username}'."
+            );
+            return found ? 0 : 1;
         }
 
         var password = askPassword("Password: ");

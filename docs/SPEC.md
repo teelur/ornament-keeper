@@ -32,7 +32,12 @@ using the site.
   is created with a command, and other accounts made on the page are not admins.
 - Passwords have at least 12 characters, with no rules about symbols, and are
   hashed by ASP.NET Core Identity.
-- Five failed sign-ins in a row lock the account for 15 minutes.
+- Five failed sign-ins in a row lock the account for 15 minutes. Wrong codes
+  count too.
+- Two-step sign-in is optional, using a code from an authenticator app, with ten
+  one-time recovery codes. Admins must turn it on to use the admin pages. A
+  password link does not skip the code, and an admin can turn it off for someone
+  who lost both their app and their codes.
 - The site is served only over HTTPS.
 - Every ornament belongs to a collection, and each account has one collection.
   The API returns only ornaments and photos from the signed-in user's collection.
@@ -259,8 +264,7 @@ one person, but these choices are cheap now and costly to change later:
 Not built until there is demand: public sign-up, email, billing, plans, and
 scaling beyond one server.
 
-Before her friends join: two-step sign-in for admins, and a 30-day grace period
-when removing someone.
+Before her friends join: a 30-day grace period when removing someone.
 
 Settle before opening it to the public:
 

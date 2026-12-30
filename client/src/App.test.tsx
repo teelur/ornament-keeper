@@ -304,7 +304,7 @@ describe("managing users", () => {
   });
 
   test("adds a user, and explains mistakes next to the field", async () => {
-    const api = fakeApi({ accounts: [me] });
+    const api = fakeApi({ twoFactor: true, accounts: [me] });
     open();
     await user.click(await screen.findByRole("link", { name: "Users" }));
     await press("Add a user");
@@ -322,7 +322,7 @@ describe("managing users", () => {
   });
 
   test("names the added user on the link, whatever is typed meanwhile", async () => {
-    const api = fakeApi({ accounts: [me] });
+    const api = fakeApi({ twoFactor: true, accounts: [me] });
     open("/users");
     await press("Add a user");
     await user.type(await field("Username"), "aunt");
@@ -335,7 +335,7 @@ describe("managing users", () => {
   });
 
   test("makes a link for a forgotten password only after confirming", async () => {
-    const api = fakeApi({ accounts: [me, aunt] });
+    const api = fakeApi({ twoFactor: true, accounts: [me, aunt] });
     open("/users");
     await user.click(within(await card(aunt.username)).getByRole("button", { name: "Reset password" }));
     expect(await screen.findByText(/Their current password works until they do/)).toBeInTheDocument();
@@ -346,18 +346,20 @@ describe("managing users", () => {
   });
 
   test("lets admins change their own password", async () => {
-    const api = fakeApi({ accounts: [me, aunt] });
+    const api = fakeApi({ twoFactor: true, accounts: [me, aunt] });
     api.linkToken = "reset-token";
     open("/users");
     await press("Change password");
     await press("Continue");
     await user.type(await screen.findByLabelText("New password"), "wooden sleigh bells");
     await press("Save and sign in");
+    await user.type(await screen.findByLabelText("Code", { selector: "input" }), "123456");
+    await press("Sign in");
     await heading("My ornaments");
   });
 
   test("removes someone else only after confirming", async () => {
-    const api = fakeApi({ accounts: [me, aunt] });
+    const api = fakeApi({ twoFactor: true, accounts: [me, aunt] });
     open("/users");
     expect(within(await card("mom")).queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
     await user.click(within(await card(aunt.username)).getByRole("button", { name: "Remove" }));
@@ -375,7 +377,7 @@ describe("backups", () => {
   const run = { requestedAt: new Date().toISOString(), startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), succeeded: true, storedBytes: 42_000_000, error: null };
 
   test("can be asked for by admins, from the users page", async () => {
-    const api = fakeApi({ accounts: [me] });
+    const api = fakeApi({ twoFactor: true, accounts: [me] });
     open("/users");
     await user.click(await screen.findByRole("link", { name: "Backups" }));
     expect(await screen.findByText("None yet")).toBeInTheDocument();
@@ -386,7 +388,7 @@ describe("backups", () => {
   });
 
   test("show why the last one failed, and when one last worked", async () => {
-    const api = fakeApi({ accounts: [me] });
+    const api = fakeApi({ twoFactor: true, accounts: [me] });
     api.backups = { latest: { ...run, succeeded: false, error: "Fatal: access denied" }, lastSuccess: run };
     open("/backups");
     expect(await screen.findByRole("alert")).toHaveTextContent("Fatal: access denied");
@@ -394,7 +396,7 @@ describe("backups", () => {
   });
 
   test("warn when the server does not pick up a request", async () => {
-    const api = fakeApi({ accounts: [me] });
+    const api = fakeApi({ twoFactor: true, accounts: [me] });
     const requestedAt = new Date(Date.now() - 10 * 60 * 1000).toISOString();
     api.backups.latest = { ...run, requestedAt, startedAt: null, finishedAt: null, succeeded: null };
     open("/backups");
@@ -637,5 +639,82 @@ describe("an ornament", () => {
     fakeApi();
     open("/ornaments/gone");
     await heading("Not found");
+  });
+});
+
+describe("two-step sign-in", () => {
+  const type = async (label: string | RegExp, text: string) =>
+    user.type(await screen.findByLabelText(label, { selector: "input" }), text);
+
+  test("asks for a code after the password", async () => {
+    fakeApi({ signedIn: false, twoFactor: true });
+    open();
+    await type("Username", "mom");
+    await type("Password", "right password");
+    await press("Sign in");
+
+    await type("Code", "000000");
+    await press("Sign in");
+    expect(await screen.findByRole("alert")).toHaveTextContent("That code did not work.");
+
+    await type("Code", "123456");
+    await press("Sign in");
+    await heading("My ornaments");
+  });
+
+  test("asks for a code after choosing a password through a link", async () => {
+    const api = fakeApi({ signedIn: false, twoFactor: true });
+    api.linkToken = "secret";
+    open("/set-password#secret");
+    await type("New password", "a long new password");
+    await press("Save and sign in");
+
+    await type("Code", "123456");
+    await press("Sign in");
+    await heading("My ornaments");
+  });
+
+  test("is turned on with a password and a code, and shows recovery codes", async () => {
+    fakeApi();
+    open("/security");
+    await press("Turn on");
+    await type("Password", "right password");
+    await press("Continue");
+
+    expect(await screen.findByRole("img", { name: /QR code/ })).toBeInTheDocument();
+    expect(screen.getByText("ABCD EFGH IJKL MNOP")).toBeInTheDocument();
+    await type("Code from the app", "123456");
+    await press("Turn on");
+
+    expect(await screen.findByText(/AAAAA-11111/)).toBeInTheDocument();
+    await press("I have saved them");
+    expect(await screen.findByText(/^On\./)).toBeInTheDocument();
+  });
+
+  test("is turned off with the password", async () => {
+    fakeApi({ twoFactor: true });
+    open("/security");
+    await press("Turn off");
+    await type("Password", "right password");
+    await press("Turn off");
+
+    expect(await screen.findByText(/^Off\./)).toBeInTheDocument();
+  });
+
+  test("is needed before an admin can manage users", async () => {
+    fakeApi({ accounts: [{ isAdmin: true }] });
+    open("/users");
+
+    expect(await screen.findByRole("link", { name: "Set it up" })).toHaveAttribute("href", "/security");
+    expect(screen.queryByRole("button", { name: "Add a user" })).not.toBeInTheDocument();
+  });
+
+  test("can be turned off by an admin for someone else", async () => {
+    const api = fakeApi({ twoFactor: true, accounts: [{ isAdmin: true }, { username: "aunt", hasTwoFactor: true }] });
+    open("/users");
+    await press("Turn off two-step sign-in");
+    await press("Turn off");
+
+    await waitFor(() => expect(api.changes.at(-1)).toMatchObject({ method: "DELETE", path: "/users/account-1/two-factor" }));
   });
 });
