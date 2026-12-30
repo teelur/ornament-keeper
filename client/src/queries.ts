@@ -29,8 +29,9 @@ export const accountsQuery = queryOptions({ queryKey: ["accounts"], queryFn: api
 export const backupsQuery = queryOptions({
   queryKey: ["backups"],
   queryFn: api.getBackups,
-  // Follows a backup that is waiting or running.
-  refetchInterval: ({ state }) => (state.data?.latest && !state.data.latest.finishedAt ? 5000 : false),
+  // Follows a backup or restore test that is waiting or running.
+  refetchInterval: ({ state }) =>
+    [state.data?.latest, state.data?.latestTest].some((run) => run && !run.finishedAt) ? 5000 : false,
 });
 
 export const seriesQuery = queryOptions({ queryKey: ["series"], queryFn: api.listSeries });

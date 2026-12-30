@@ -54,12 +54,22 @@ echo "--- Back up now"
 dc exec -T backup backup now
 
 echo "--- A request, as the button makes"
-sql 'INSERT INTO "BackupRuns" ("Id", "RequestedAt") VALUES (gen_random_uuid(), now())'
+sql 'INSERT INTO "BackupRuns" ("Id", "IsTest", "RequestedAt") VALUES (gen_random_uuid(), false, now())'
 for _ in $(seq 60); do
   [[ $(sql 'SELECT count(*) FROM "BackupRuns" WHERE "Succeeded"') == 3 ]] && break
   sleep 2
 done
 [[ $(sql 'SELECT count(*) FROM "BackupRuns" WHERE "Succeeded"') == 3 ]] || fail "the request was not picked up"
+
+echo "--- A restore test, as the button makes"
+sql 'INSERT INTO "BackupRuns" ("Id", "IsTest", "RequestedAt") VALUES (gen_random_uuid(), true, now())'
+for _ in $(seq 60); do
+  [[ $(sql 'SELECT count(*) FROM "BackupRuns" WHERE "IsTest" AND "FinishedAt" IS NOT NULL') == 1 ]] && break
+  sleep 2
+done
+[[ $(sql 'SELECT "Succeeded", "Ornaments", "Photos" FROM "BackupRuns" WHERE "IsTest"') == 't|1|1' ]] ||
+  fail "the restore test did not pass"
+[[ $(sql "SELECT count(*) FROM pg_database WHERE datname LIKE '%_restore_test'") == 0 ]] || fail "the test database was left behind"
 
 echo "--- Restore is refused while the app runs"
 echo backup-test | dc run --rm -T restore && fail "restored under a running app"

@@ -35,13 +35,16 @@ export interface Account {
   ornamentCount: number;
 }
 
-/** One backup, waiting, running or done. */
+/** One backup or restore test, waiting, running or done. */
 export interface BackupRun {
+  isTest: boolean;
   requestedAt: string;
   startedAt: string | null;
   finishedAt: string | null;
   succeeded: boolean | null;
   storedBytes: number | null;
+  ornaments: number | null;
+  photos: number | null;
   error: string | null;
 }
 
@@ -123,8 +126,9 @@ export const api = {
   turnOffTwoFactor: (id: string) => request<void>("DELETE", `/users/${id}/two-factor`),
   removeAccount: (id: string) => request<void>("DELETE", `/users/${id}`),
 
-  getBackups: () => request<{ latest: BackupRun | null; lastSuccess: BackupRun | null }>("GET", "/backups"),
+  getBackups: () => request<{ latest: BackupRun | null; lastSuccess: BackupRun | null; latestTest: BackupRun | null }>("GET", "/backups"),
   requestBackup: () => request<void>("POST", "/backups"),
+  requestRestoreTest: () => request<void>("POST", "/backups/test"),
 
   listSeries: () => request<Series[]>("GET", "/series"),
   /** Returns the existing series when there already is one with this name. */
