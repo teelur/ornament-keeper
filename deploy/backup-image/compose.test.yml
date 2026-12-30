@@ -1,0 +1,13 @@
+# Used by test.sh: keeps the backups in a volume instead of real storage.
+services:
+  backup:
+    environment:
+      POLL_SECONDS: "2"
+    volumes:
+      - test-repo:/repo
+  restore:
+    volumes:
+      - test-repo:/repo
+
+volumes:
+  test-repo:

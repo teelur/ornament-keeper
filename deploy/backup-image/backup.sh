@@ -28,8 +28,13 @@ work() {
 
   # Sets up new storage by itself. Any error other than "there is nothing here" stops the backup.
   local status=0
-  restic cat config > /dev/null || status=$?
-  if [[ $status == 10 ]]; then restic init; elif [[ $status != 0 ]]; then return "$status"; fi
+  restic cat config > /dev/null 2> "$state/storage.log" || status=$?
+  if [[ $status == 10 ]]; then
+    restic init
+  elif [[ $status != 0 ]]; then
+    cat "$state/storage.log"
+    return "$status"
+  fi
   restic unlock
 
   # A new server must be restored first, or an empty site would become the latest backup.
