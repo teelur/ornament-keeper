@@ -15,16 +15,22 @@ public static class SignInLimit
 
     public static void AddSignInLimit(this WebApplicationBuilder builder)
     {
-        // Behind the reverse proxy, every request comes from the proxy, which names the visitor in a
-        // header. Only believed from private addresses, where the proxy is.
-        builder.Services.Configure<ForwardedHeadersOptions>(options =>
+        // Behind a reverse proxy, every request comes from the proxy, which names the visitor in a
+        // header. Only where there is one, since anyone who reaches the app directly can write that
+        // header. compose.prod.yml turns this on.
+        if (builder.Configuration.GetValue<bool>("SignInLimit:BehindProxy"))
         {
-            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
-            foreach (var network in new[] { "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7" })
+            builder.Services.Configure<ForwardedHeadersOptions>(options =>
             {
-                options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
-            }
-        });
+                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+                // The proxy's address changes, so any private one is believed.
+                string[] networks = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"];
+                foreach (var network in networks)
+                {
+                    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+                }
+            });
+        }
 
         builder.Services.AddRateLimiter(options =>
         {

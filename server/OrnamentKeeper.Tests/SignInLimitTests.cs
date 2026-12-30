@@ -24,6 +24,31 @@ public class SignInLimitTests(ApiFactory factory) : IClassFixture<ApiFactory>
             )
         ).StatusCode;
 
+    private WebApplicationFactory<Program> LimitedApp(bool behindProxy)
+    {
+        var app = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("SignInLimit:Tries", "3");
+            builder.UseSetting("SignInLimit:BehindProxy", behindProxy.ToString());
+        });
+        app.ClientOptions.BaseAddress = new Uri("https://localhost");
+        return app;
+    }
+
+    [Fact]
+    public async Task Without_a_proxy_a_made_up_address_does_not_give_more_tries()
+    {
+        using var limited = LimitedApp(behindProxy: false);
+        for (var i = 1; i <= 3; i++)
+        {
+            var client = NewClient(limited, $"203.0.113.{i}");
+            Assert.Equal(HttpStatusCode.Unauthorized, await TryToSignIn(client));
+        }
+
+        var another = NewClient(limited, "203.0.113.4");
+        Assert.Equal(HttpStatusCode.TooManyRequests, await TryToSignIn(another));
+    }
+
     [Theory]
     [InlineData("203.0.113.1", "203.0.113.1", "203.0.113.2")]
     [InlineData("2001:db8:1:1::1", "2001:db8:1:1::2", "2001:db8:1:2::1")]
@@ -33,10 +58,7 @@ public class SignInLimitTests(ApiFactory factory) : IClassFixture<ApiFactory>
         string someoneElse
     )
     {
-        using var limited = factory.WithWebHostBuilder(builder =>
-            builder.UseSetting("SignInLimit:Tries", "3")
-        );
-        limited.ClientOptions.BaseAddress = new Uri("https://localhost");
+        using var limited = LimitedApp(behindProxy: true);
         var client = NewClient(limited, address);
         for (var i = 0; i < 3; i++)
         {
