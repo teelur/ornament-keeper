@@ -1,4 +1,29 @@
 # What the public server adds: HTTPS and backups. See docs/LAUNCH.md.
+# Needs no other files from the repo, and no access to Docker.
+
+x-backup: &backup
+  image: ${ORNAMENT_KEEPER_BACKUP_IMAGE:-tshea113/ornament-keeper-backup:0}
+  # Backups are grouped by this name when old ones are cleaned up.
+  hostname: ornament-keeper
+  # The postgres base image declares this as a volume, which would otherwise be left behind.
+  tmpfs: [/var/lib/postgresql]
+  environment: &backup-environment
+    PGHOST: db
+    PGUSER: ornament_keeper
+    PGDATABASE: ornament_keeper
+    PGPASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-}
+    RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+    AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+    AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    BACKUP_PING_URL: ${BACKUP_PING_URL:-}
+    BACKUP_TIME: ${BACKUP_TIME:-03:30}
+    TZ: ${TZ:-UTC}
+    PROJECT: ${COMPOSE_PROJECT_NAME}
+  depends_on:
+    db:
+      condition: service_healthy
+
 services:
   app:
     environment:
@@ -15,28 +40,59 @@ services:
       - "80:80"
       - "443:443"
       - "443:443/udp"
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - proxy-data:/data
     depends_on:
       - app
 
-  # Not a running service. deploy/backup.sh and deploy/restore.sh start it when needed.
   backup:
-    image: restic/restic:0.20.0
-    profiles: [backup]
-    # Backups are grouped by this name when old ones are cleaned up.
-    hostname: ornament-keeper
-    environment:
-      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-}
-      RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    <<: *backup
+    restart: unless-stopped
+    init: true
     volumes:
-      - ./backup:/database
+      - photos:/photos:ro
+      - backup-cache:/root/.cache/restic
+      - backup-state:/state
+
+  # Only runs when asked for: docker compose run --rm restore
+  restore:
+    <<: *backup
+    profiles: [tools]
+    entrypoint: [restore]
+    volumes:
       - photos:/photos
       - backup-cache:/root/.cache/restic
+      - backup-state:/state
+
+configs:
+  caddyfile:
+    # Every $ is doubled, so that Compose leaves it for Caddy.
+    content: |
+      # Gets and renews the HTTPS certificate by itself, and sends HTTP visitors to HTTPS.
+      {$$DOMAIN} {
+      	encode
+
+      	# Leaves a little room above the app's own 25 MB limit, so people see the app's message.
+      	request_body {
+      		max_size 30MB
+      	}
+
+      	header {
+      		Strict-Transport-Security "max-age=31536000"
+      		Content-Security-Policy "default-src 'self'; font-src 'self' data:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+      		X-Content-Type-Options nosniff
+      		Referrer-Policy same-origin
+      		# A private collection does not belong in search results.
+      		X-Robots-Tag "noindex, nofollow"
+      	}
+
+      	reverse_proxy app:8080
+      }
 
 volumes:
   proxy-data:
   backup-cache:
+  backup-state:

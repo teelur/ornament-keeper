@@ -1,8 +1,8 @@
 namespace OrnamentKeeper.Api.Data;
 
 /// <summary>
-/// One backup, asked for or done. The app only writes the request. deploy/backup.sh, which runs on
-/// the server and holds the storage keys, fills in the rest.
+/// One backup, asked for or done. The app only writes the request. The backup service, which
+/// holds the storage keys, fills in the rest. See deploy/backup-image.
 /// </summary>
 public class BackupRun
 {

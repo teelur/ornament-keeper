@@ -44,6 +44,12 @@ jobs:
       - if: failure()
         run: docker compose logs
 
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: deploy/backup-image/test.sh
+
   # Checks that the image a release would publish still builds for every platform.
   # Nothing is pushed.
   docker:

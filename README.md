@@ -122,6 +122,12 @@ dotnet test server/OrnamentKeeper.slnx
 cd client && yarn test
 ```
 
+Backup and restore, against a throwaway copy of the site:
+
+```bash
+deploy/backup-image/test.sh
+```
+
 ## Change the database
 
 After changing the data model, add a migration. The app applies it when it starts.
@@ -137,6 +143,9 @@ Publishing a GitHub release builds the image for `linux/amd64` and `linux/arm64`
 and pushes it to Docker Hub as `<username>/ornament-keeper`. Release tag `v1.2.3`
 is tagged `1.2.3`, `1.2`, and `1`. A prerelease such as `v1.3.0-rc1` gets only its
 full version tag, so it does not move `1.3` or `1`.
+
+The backup service's image is pushed the same way, as
+`<username>/ornament-keeper-backup`.
 
 One-time setup in the GitHub repository:
 
