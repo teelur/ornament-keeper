@@ -1,0 +1,7 @@
+# Builds the backup image from this source instead of using the published one. Use it together
+# with compose.prod.yml, which defines these services.
+services:
+  backup:
+    build: deploy/backup-image
+  restore:
+    build: deploy/backup-image
