@@ -24,6 +24,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment("Production");
         builder.UseSetting("ConnectionStrings:Default", Database.GetConnectionString());
         builder.UseSetting("Photos:Path", PhotoFolder);
+        // Every test client counts as the same visitor. SignInLimitTests covers the limit itself.
+        builder.UseSetting("SignInLimit:Tries", "100000");
         // Check on every request whether a session has been ended, instead of once a minute.
         builder.ConfigureTestServices(services =>
             services.PostConfigure<SecurityStampValidatorOptions>(options =>

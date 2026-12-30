@@ -24,10 +24,10 @@ public static class AuthEndpoints
     {
         var auth = api.MapGroup("/auth");
 
-        auth.MapPost("/sign-in", SignInAsync).AllowAnonymous();
+        auth.MapPost("/sign-in", SignInAsync).AllowAnonymous().RequireRateLimiting(SignInLimit.Policy);
         // A POST, so the secret in the link stays out of addresses and logs.
-        auth.MapPost("/password-link", CheckLinkAsync).AllowAnonymous();
-        auth.MapPost("/set-password", SetPasswordAsync).AllowAnonymous();
+        auth.MapPost("/password-link", CheckLinkAsync).AllowAnonymous().RequireRateLimiting(SignInLimit.Policy);
+        auth.MapPost("/set-password", SetPasswordAsync).AllowAnonymous().RequireRateLimiting(SignInLimit.Policy);
 
         auth.MapPost(
             "/sign-out",

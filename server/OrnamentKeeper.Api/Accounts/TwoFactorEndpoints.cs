@@ -26,7 +26,9 @@ public static class TwoFactorEndpoints
 
     public static void MapTwoFactorEndpoints(this IEndpointRouteBuilder auth)
     {
-        auth.MapPost("/sign-in/code", SignInWithCodeAsync).AllowAnonymous();
+        auth.MapPost("/sign-in/code", SignInWithCodeAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(SignInLimit.Policy);
 
         var twoFactor = auth.MapGroup("/two-factor");
         twoFactor.MapGet("/", GetAsync);
