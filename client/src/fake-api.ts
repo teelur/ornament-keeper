@@ -2,10 +2,12 @@ import { vi } from "vitest";
 import type { Account, BackupRun, Ornament, OrnamentInput, Series } from "./api";
 
 /** A small stand-in for the API that remembers changes, so tests can use whole screens. */
-export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Account>[]; ornaments?: Partial<Ornament>[]; series?: string[] } = {}) {
+export function fakeApi(options: { signedIn?: boolean; twoFactor?: boolean; accounts?: Partial<Account>[]; ornaments?: Partial<Ornament>[]; series?: string[] } = {}) {
   const state = {
     signedIn: options.signedIn ?? true,
     username: "mom",
+    /** Signing in also needs the code 123456. */
+    twoFactor: options.twoFactor ?? false,
     offline: false,
     /** The next change is made, but its answer never arrives. */
     losesNextAnswer: false,
@@ -15,7 +17,7 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
     linkToken: null as string | null,
     /** Having any makes the signed-in person an admin. */
     accounts: (options.accounts ?? []).map((account, i): Account => ({
-      id: `account-${i}`, username: "mom", isAdmin: false, hasPassword: true, ornamentCount: 0, ...account,
+      id: `account-${i}`, username: "mom", isAdmin: false, hasPassword: true, hasTwoFactor: false, ornamentCount: 0, ...account,
     })),
     backups: { latest: null as BackupRun | null, lastSuccess: null as BackupRun | null },
     /** Uploads fail with this message. */
@@ -49,6 +51,12 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
       if (body.password !== "right password") {
         return Response.json({ detail: "The username or password is wrong." }, { status: 401 });
       }
+      if (state.twoFactor) return Response.json({ needsCode: true });
+      state.signedIn = true;
+      return empty(204);
+    }
+    if (path === "/auth/sign-in/code") {
+      if (body.code !== "123456") return Response.json({ detail: "That code did not work." }, { status: 401 });
       state.signedIn = true;
       return empty(204);
     }
@@ -59,12 +67,13 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
         return Response.json({ errors: { password: ["Use at least 12 characters."] } }, { status: 400 });
       }
       state.linkToken = null;
+      if (state.twoFactor) return Response.json({ needsCode: true });
       state.signedIn = true;
       return empty(204);
     }
     if (!state.signedIn) return empty(401);
     if (path === "/auth/me") {
-      return Response.json({ username: state.username, isAdmin: state.accounts.length > 0 });
+      return Response.json({ username: state.username, isAdmin: state.accounts.length > 0, hasTwoFactor: state.twoFactor });
     };
 
     if (method !== "GET") {
@@ -81,9 +90,25 @@ export function fakeApi(options: { signedIn?: boolean; accounts?: Partial<Accoun
       return empty(204);
     }
 
+    if (path === "/auth/two-factor") return Response.json({ recoveryCodesLeft: 10 });
+    if (path.startsWith("/auth/two-factor/")) {
+      if (path.endsWith("/enable")) {
+        if (body.code !== "123456") return Response.json({ errors: { code: ["That code did not work."] } }, { status: 400 });
+        state.twoFactor = true;
+        return Response.json({ codes: ["AAAAA-11111", "BBBBB-22222"] });
+      }
+      if (body.password !== "right password") {
+        return Response.json({ errors: { password: ["That password is wrong."] } }, { status: 400 });
+      }
+      if (path.endsWith("/setup")) return Response.json({ secret: "ABCDEFGHIJKLMNOP", uri: "otpauth://totp/test?secret=ABCDEFGHIJKLMNOP" });
+      if (path.endsWith("/recovery-codes")) return Response.json({ codes: ["CCCCC-33333"] });
+      state.twoFactor = false;
+      return empty(204);
+    }
+
     if (path === "/users") {
       if (method === "GET") return Response.json(state.accounts);
-      state.accounts.push({ id: `account-${state.accounts.length}`, username: body.username, isAdmin: false, hasPassword: false, ornamentCount: 0 });
+      state.accounts.push({ id: `account-${state.accounts.length}`, username: body.username, isAdmin: false, hasPassword: false, hasTwoFactor: false, ornamentCount: 0 });
       return Response.json({ token: "new-user-token" });
     }
     if (path.startsWith("/users/")) {

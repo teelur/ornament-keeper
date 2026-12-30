@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api";
 import { startSession, userQuery } from "../queries";
+import { CodeForm } from "./CodeForm";
 import { ErrorMessage } from "./Status";
 
 export function SignInForm() {
@@ -11,13 +12,21 @@ export function SignInForm() {
   const [username, setUsername] = useState(previousUser?.username ?? "");
   const [password, setPassword] = useState("");
 
+  const [needsCode, setNeedsCode] = useState(false);
+
   const signIn = useMutation({
     mutationFn: async () => {
-      await api.signIn(username, password);
-      await startSession(client);
+      if ((await api.signIn(username, password))?.needsCode) {
+        setPassword("");
+        setNeedsCode(true);
+      } else {
+        await startSession(client);
+      }
     },
     onError: () => setPassword(""),
   });
+
+  if (needsCode) return <CodeForm onStartOver={() => setNeedsCode(false)} />;
 
   return (
     <form

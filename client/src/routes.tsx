@@ -5,6 +5,7 @@ import { EditPage } from "./pages/EditPage";
 import { HomePage } from "./pages/HomePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { OrnamentPage } from "./pages/OrnamentPage";
+import { SecurityPage } from "./pages/SecurityPage";
 import { UsersPage } from "./pages/UsersPage";
 
 /** The secret follows a #, which browsers never send to servers. App.tsx shows this page. */
@@ -28,6 +29,7 @@ export const createAppRouter = () =>
         { path: "/add", element: <AddPage /> },
         { path: "/ornaments/:id", element: <OrnamentPage /> },
         { path: "/ornaments/:id/edit", element: <EditPage /> },
+        { path: "/security", element: <SecurityPage /> },
         { path: "/users", element: <UsersPage /> },
         { path: "/backups", element: <BackupsPage /> },
         { path: setPasswordPath, element: null },

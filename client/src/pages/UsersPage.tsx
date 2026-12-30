@@ -5,22 +5,24 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, ApiError, hasStatus, type Account } from "../api";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { NeedsTwoFactor } from "../components/NeedsTwoFactor";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorMessage, Loading } from "../components/Status";
 import { accountsQuery, userQuery } from "../queries";
 import { setPasswordPath } from "../routes";
 import { NotFoundPage } from "./NotFoundPage";
 
-type Dialog = { kind: "add" } | { kind: "link" | "remove"; account: Account };
+type Dialog = { kind: "add" } | { kind: "link" | "remove" | "turn-off"; account: Account };
 
 /** Where admins manage accounts. The API refuses everyone else. */
 export function UsersPage() {
   const { data: user } = useQuery(userQuery);
-  const { data: accounts, error, refetch } = useQuery({ ...accountsQuery, enabled: user?.isAdmin });
+  const { data: accounts, error, refetch } = useQuery({ ...accountsQuery, enabled: user?.isAdmin && user.hasTwoFactor });
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = () => setDialog(null);
 
   if (!user?.isAdmin) return <NotFoundPage />;
+  if (!user.hasTwoFactor) return <NeedsTwoFactor title="Users" />;
   return (
     <Container component="main" size="xs" py="md">
       <PageHeader title="Users" />
@@ -51,6 +53,11 @@ export function UsersPage() {
                   <Button variant="light" onClick={() => setDialog({ kind: "link", account })}>
                     {isMe ? "Change password" : account.hasPassword ? "Reset password" : "New link"}
                   </Button>
+                  {!isMe && account.hasTwoFactor && (
+                    <Button variant="subtle" onClick={() => setDialog({ kind: "turn-off", account })}>
+                      Turn off two-step sign-in
+                    </Button>
+                  )}
                   {!isMe && (
                     <Button variant="subtle" color="#a92b25" onClick={() => setDialog({ kind: "remove", account })}>
                       Remove
@@ -71,6 +78,7 @@ export function UsersPage() {
       {dialog?.kind === "link" && (
         <LinkDialog account={dialog.account} isMe={dialog.account.username === user.username} onClose={close} />
       )}
+      {dialog?.kind === "turn-off" && <TurnOffDialog account={dialog.account} onClose={close} />}
       {dialog?.kind === "remove" && <RemoveDialog account={dialog.account} onClose={close} />}
     </Container>
   );
@@ -179,6 +187,35 @@ function ShareLink({ username, token, onClose }: { username: string; token: stri
         Done
       </Button>
     </Stack>
+  );
+}
+
+function TurnOffDialog({ account, onClose }: { account: Account; onClose: () => void }) {
+  const client = useQueryClient();
+  const turnOff = useMutation({
+    mutationFn: () => api.turnOffTwoFactor(account.id),
+    onSuccess: () => {
+      notifications.show({ title: "Turned off", message: `${account.username} can sign in with just their password.` });
+      client.invalidateQueries({ queryKey: accountsQuery.queryKey });
+      onClose();
+    },
+  });
+  return (
+    <ConfirmDialog
+      opened
+      title="Turn off two-step sign-in?"
+      message={
+        <Stack>
+          {`Only do this if ${account.username} has lost their authenticator app and recovery codes, and you are sure it is them asking. They will be signed out, and can sign in with just their password.`}
+          {turnOff.isError && <ErrorMessage error={turnOff.error} />}
+        </Stack>
+      }
+      cancelLabel="Leave it on"
+      confirmLabel="Turn off"
+      isPending={turnOff.isPending}
+      onCancel={onClose}
+      onConfirm={() => turnOff.mutate()}
+    />
   );
 }
 

@@ -56,6 +56,9 @@ export function HomePage() {
               Users
             </Button>
           )}
+          <Button component={Link} to="/security" variant="subtle" px="xs">
+            Security
+          </Button>
           <SignOutButton />
         </Group>
       </Group>

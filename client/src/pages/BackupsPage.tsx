@@ -1,6 +1,7 @@
 import { Alert, Button, Card, Code, Container, Stack, Text } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type BackupRun } from "../api";
+import { NeedsTwoFactor } from "../components/NeedsTwoFactor";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorMessage, Loading } from "../components/Status";
 import { backupsQuery, userQuery } from "../queries";
@@ -21,13 +22,14 @@ const age = (date: string) => Date.now() - new Date(date).getTime();
 export function BackupsPage() {
   const client = useQueryClient();
   const { data: user } = useQuery(userQuery);
-  const { data, error, refetch } = useQuery({ ...backupsQuery, enabled: user?.isAdmin });
+  const { data, error, refetch } = useQuery({ ...backupsQuery, enabled: user?.isAdmin && user.hasTwoFactor });
   const ask = useMutation({
     mutationFn: api.requestBackup,
     onSuccess: () => client.invalidateQueries({ queryKey: backupsQuery.queryKey }),
   });
 
   if (!user?.isAdmin) return <NotFoundPage />;
+  if (!user.hasTwoFactor) return <NeedsTwoFactor title="Backups" />;
   const latest = data?.latest;
   const isUnfinished = latest != null && !latest.finishedAt;
   return (

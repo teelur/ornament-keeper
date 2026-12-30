@@ -4,6 +4,7 @@ import { api, ApiError, hasStatus } from "./api";
 export interface User {
   username: string;
   isAdmin: boolean;
+  hasTwoFactor: boolean;
   /** The session ended while the app was open. The current screen stays, so nothing typed is lost. */
   expired: boolean;
 }
@@ -20,6 +21,8 @@ export const userQuery = queryOptions({
   },
   staleTime: Infinity,
 });
+
+export const twoFactorQuery = queryOptions({ queryKey: ["two-factor"], queryFn: api.getTwoFactor });
 
 export const accountsQuery = queryOptions({ queryKey: ["accounts"], queryFn: api.listAccounts });
 
