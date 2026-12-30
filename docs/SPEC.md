@@ -239,7 +239,7 @@ A rented VPS, chosen and set up by Tyler. The app needs from it:
 - The reverse proxy must allow uploads of at least 25 MB.
 - Nightly backups of the database and photos together, to a different machine.
   Photos are in their own Docker volume, `photos`.
-- Admins can see how backups are going and ask for one in the app. The server
+- Admins can see how backups are going, and ask for one or a restore test, in the app. The server
   runs them, so the app never holds the storage keys and cannot restore.
 - One tested restore before she relies on the site instead of the note.
 

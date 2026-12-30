@@ -90,6 +90,13 @@ hear about a missed one. Without it, a failing backup goes unnoticed.
 
 ## 4. Rehearse a restore
 
+For a routine check, choose **Test restore** on the **Backups** page. It loads the
+latest backup into a temporary database, checks that every photo it refers to is in
+the backup, and reads back all the stored data. The site is not changed. The
+command line version is `docker compose exec backup backup test`.
+
+The steps below go further, and bring up a whole second copy of the site.
+
 This restores the latest backup into a second copy, next to the real site. Do it
 once before launch, and again after a big change. It asks you to type
 `rehearsal`.

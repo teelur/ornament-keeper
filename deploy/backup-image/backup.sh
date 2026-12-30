@@ -2,6 +2,7 @@
 # Copies the database and photos to the backup storage, encrypted.
 #   backup schedule   back up nightly, and when an admin asks in the app. The service runs this.
 #   backup now        back up now.
+#   backup test       check that the latest backup can be restored. The live site is not touched.
 set -euo pipefail
 umask 077
 state=${STATE_DIR:-/state}
@@ -14,7 +15,7 @@ unfinished() { [[ -n $(sql -c 'SELECT 1 FROM "BackupRuns" WHERE "FinishedAt" IS 
 
 # The photo files that the dumped database refers to.
 expected_photos() {
-  pg_restore --data-only --table=Ornaments -f - /database/database.dump | awk -F'\t' '
+  pg_restore --data-only --table=Ornaments -f - "$1" | awk -F'\t' '
     /^COPY / { list = $0; sub(/^[^(]*\(/, "", list); sub(/\).*/, "", list); n = split(list, name, ", ")
                for (i = 1; i <= n; i++) if (name[i] == "\"PhotoId\"") col = i; rows = 1; next }
     /^\\\.$/ { rows = 0 }
@@ -24,9 +25,39 @@ expected_photos() {
   ' | sort
 }
 
-work() {
+configured() {
   [[ -n ${RESTIC_REPOSITORY:-} && -n ${RESTIC_PASSWORD:-} ]] ||
     { echo "Backups are not set up: RESTIC_REPOSITORY and RESTIC_PASSWORD are needed in .env."; return 1; }
+}
+
+# Loads the latest backup into a database of its own, beside the live one, and checks that it has
+# every photo it refers to. Then reads back all the stored data.
+verify() {
+  configured
+  restic unlock
+  local scratch=${PGDATABASE}_restore_test dump=/database/test.dump ornaments missing
+  # One may be left over from an interrupted test.
+  dropdb --force --if-exists "$scratch"
+  trap "rm -f $dump; dropdb --force --if-exists $scratch" EXIT
+  restic dump latest /database/database.dump > "$dump"
+  createdb "$scratch"
+  pg_restore -d "$scratch" --no-owner --exit-on-error "$dump"
+  ornaments=$(sql -d "$scratch" -c 'SELECT count(*) FROM "Ornaments"')
+  expected_photos "$dump" > "$state/expected"
+  restic ls latest /photos > "$state/listing"
+  missing=$(comm -23 "$state/expected" <(sort "$state/listing"))
+  if [[ -n $missing ]]; then
+    echo "$(wc -l <<< "$missing") photo files are not in the latest backup."
+    return 1
+  fi
+  restic check --read-data
+  # Each photo is stored as two files.
+  echo "$ornaments $(($(wc -l < "$state/expected") / 2))" > "$state/counts"
+  echo "The latest backup can be restored."
+}
+
+work() {
+  configured
 
   # Sets up new storage by itself. Any error other than "there is nothing here" stops the backup.
   local status=0
@@ -58,7 +89,7 @@ work() {
     snapshot=$(sed -n 's/.*"snapshot_id":"\([0-9a-f]*\)".*/\1/p' "$state/backup.json")
     [[ -n $snapshot ]] || { echo "restic made no snapshot."; return 1; }
     # Through files, so that a failure to make either list stops the backup.
-    expected_photos > "$state/expected"
+    expected_photos /database/database.dump > "$state/expected"
     restic ls "$snapshot" /photos > "$state/listing"
     missing=$(comm -23 "$state/expected" <(sort "$state/listing"))
     [[ -n $missing ]] || break
@@ -84,30 +115,44 @@ work() {
   echo "Backup finished."
 }
 
-# Runs one backup and records how it went, whatever stops it. With --if-requested, only if asked.
+# Runs one backup or restore test and records how it went, whatever stops it.
+#   run backup|test        now.
+#   run --if-requested     whichever the app asked for first, if anything.
 run() {
   exec 9> "$state/lock"
   flock -w 3600 9
   record <<'SQL'
-UPDATE "BackupRuns" SET "FinishedAt" = now(), "Succeeded" = false, "Error" = 'The backup was interrupted.'
+UPDATE "BackupRuns" SET "FinishedAt" = now(), "Succeeded" = false, "Error" = 'It was interrupted.'
 WHERE "StartedAt" IS NOT NULL AND "FinishedAt" IS NULL;
 SQL
-  if [[ ${1:-} == --if-requested ]] && ! unfinished; then flock -u 9; return 0; fi
-  record <<'SQL'
-UPDATE "BackupRuns" SET "StartedAt" = now() WHERE "StartedAt" IS NULL;
-INSERT INTO "BackupRuns" ("Id", "RequestedAt", "StartedAt")
-SELECT gen_random_uuid(), now(), now()
-WHERE NOT EXISTS (SELECT 1 FROM "BackupRuns" WHERE "FinishedAt" IS NULL);
+  local kind=$1 test=false
+  if [[ $kind == --if-requested ]]; then
+    case $(sql -c 'SELECT "IsTest" FROM "BackupRuns" WHERE "FinishedAt" IS NULL ORDER BY "RequestedAt" LIMIT 1') in
+      t) kind=test ;;
+      f) kind=backup ;;
+      *) flock -u 9; return 0 ;;
+    esac
+  fi
+  [[ $kind != test ]] || test=true
+  record -v test="$test" <<'SQL'
+UPDATE "BackupRuns" SET "StartedAt" = now() WHERE "StartedAt" IS NULL AND "IsTest" = :'test'::boolean;
+INSERT INTO "BackupRuns" ("Id", "IsTest", "RequestedAt", "StartedAt")
+SELECT gen_random_uuid(), :'test'::boolean, now(), now()
+WHERE NOT EXISTS (SELECT 1 FROM "BackupRuns" WHERE "FinishedAt" IS NULL AND "IsTest" = :'test'::boolean);
 SQL
-  rm -f "$state/stored-bytes"
-  local succeeded=true error= stored
-  "$0" work 2>&1 | tee "$state/backup.log" || succeeded=false
+  rm -f "$state/stored-bytes" "$state/counts"
+  local succeeded=true error= stored ornaments= photos= step=work
+  [[ $kind != test ]] || step=verify
+  "$0" "$step" 2>&1 | tee "$state/backup.log" || succeeded=false
   [[ $succeeded == true ]] || error=$(tail -n 5 "$state/backup.log" | tail -c 2000)
   stored=$(cat "$state/stored-bytes" 2> /dev/null || true)
-  record -v succeeded="$succeeded" -v stored="$stored" -v error="$error" <<'SQL'
+  [[ ! -f $state/counts ]] || read -r ornaments photos < "$state/counts"
+  record -v succeeded="$succeeded" -v stored="$stored" -v error="$error" \
+    -v ornaments="$ornaments" -v photos="$photos" <<'SQL'
 UPDATE "BackupRuns"
 SET "FinishedAt" = now(), "Succeeded" = :'succeeded'::boolean,
-    "StoredBytes" = NULLIF(:'stored', '')::bigint, "Error" = NULLIF(:'error', '')
+    "StoredBytes" = NULLIF(:'stored', '')::bigint, "Error" = NULLIF(:'error', ''),
+    "Ornaments" = NULLIF(:'ornaments', '')::int, "Photos" = NULLIF(:'photos', '')::int
 WHERE "StartedAt" IS NOT NULL AND "FinishedAt" IS NULL;
 SQL
   flock -u 9
@@ -120,15 +165,15 @@ schedule() {
   [[ $at =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || { echo "BACKUP_TIME must be HH:MM, such as 03:30." >&2; exit 2; }
   echo "Backing up every day at $at ($(date +%Z)), and when asked in the app."
   # On a new server, the app has to create the tables first.
-  until sql -c 'SELECT 1 FROM "BackupRuns" LIMIT 0' 2> /dev/null; do sleep 5 & wait $!; done
+  until sql -c 'SELECT "IsTest" FROM "BackupRuns" LIMIT 0' 2> /dev/null; do sleep 5 & wait $!; done
   while true; do
     today=$(date +%F)
     # Also catches up after a restart that was down at the usual time.
     if [[ ! $(date +%H:%M) < $at && $(cat "$state/last-nightly" 2> /dev/null) != "$today" ]]; then
       echo "$today" > "$state/last-nightly"
-      run || echo "The nightly backup failed." >&2
+      run backup || echo "The nightly backup failed." >&2
     elif unfinished; then
-      run --if-requested || echo "The requested backup failed." >&2
+      run --if-requested || echo "The requested backup or restore test failed." >&2
     fi
     sleep "${POLL_SECONDS:-60}" & wait $!
   done
@@ -136,7 +181,9 @@ schedule() {
 
 case ${1:-schedule} in
   schedule) schedule ;;
-  now) run ;;
+  now) run backup ;;
+  test) run test ;;
   work) work ;;
+  verify) verify ;;
   *) echo "Unknown command: $1" >&2; exit 2 ;;
 esac
